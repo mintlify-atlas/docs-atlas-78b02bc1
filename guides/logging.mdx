@@ -1,0 +1,210 @@
+---
+title: "Customise Logging in the KuCoin Node.js SDK"
+sidebarTitle: "Logging"
+description: "Configure custom loggers in kucoin-api's WebsocketClient, filter noisy ping/pong traces, and integrate with winston or pino for structured log output."
+---
+
+The `kucoin-api` SDK ships with a `DefaultLogger` that writes `info` and `error` messages to the console while silencing `trace`-level output. For production systems — where you want structured logs, filtered noise, or integration with an existing logging framework — you can inject your own logger object into any `WebsocketClient` or `WebsocketAPIClient` constructor. The logger interface is intentionally minimal: any object that exposes `trace`, `info`, and `error` methods is accepted.
+
+## The DefaultLogger
+
+The `DefaultLogger` is exported directly from the SDK. Its implementation is straightforward:
+
+```typescript
+// src/lib/websocket/logger.ts
+export const DefaultLogger = {
+  trace: (..._params: any): void => {
+    // trace is silenced by default
+  },
+  info: (...params: any): void => {
+    console.info(params);
+  },
+  error: (...params: any): void => {
+    console.error(params);
+  },
+};
+```
+
+<Note>
+  `trace` logging is disabled by default because it emits a very high volume of messages, including every WebSocket ping, pong, and heartbeat. Enable it selectively during debugging.
+</Note>
+
+## Log Levels
+
+| Level   | Default behaviour | What it covers |
+|---------|-------------------|----------------|
+| `trace` | Silent            | WebSocket pings, pongs, reconnection steps, message routing internals |
+| `info`  | `console.info`    | Connections opened, subscriptions confirmed, reconnection events |
+| `error` | `console.error`   | Failed connections, authentication errors, unhandled exceptions |
+
+## Passing a Custom Logger
+
+Supply a custom logger as the second argument to `WebsocketClient` or `WebsocketAPIClient`. Use the object-spread pattern to inherit the methods you don't need to change and override only the ones you do:
+
+```javascript
+const { WebsocketClient, DefaultLogger } = require('kucoin-api');
+
+// E.g. customise logging for only the trace level:
+const logger = {
+  // Inherit existing logger methods, using an object spread
+  ...DefaultLogger,
+  // Define a custom trace function to override only that function
+  trace: (...params) => {
+    if (
+      [
+        // Selectively prevent some traces from logging
+        'Sending ping',
+        'Received pong',
+      ].includes(params[0])
+    ) {
+      return;
+    }
+    console.log('trace', JSON.stringify(params, null, 2));
+  },
+};
+
+const ws = new WebsocketClient(
+  {
+    apiKey: 'apiKeyHere',
+    apiSecret: 'apiSecretHere',
+    apiPassphrase: 'apiPassPhraseHere',
+  },
+  logger,
+);
+```
+
+The same pattern applies to `WebsocketAPIClient`:
+
+```typescript
+import { DefaultLogger, WebsocketAPIClient } from 'kucoin-api';
+
+const customLogger = {
+  ...DefaultLogger,
+  // Uncomment to enable verbose trace logging:
+  // trace: (...params) => console.log(new Date(), 'trace', ...params),
+};
+
+const wsClient = new WebsocketAPIClient(
+  {
+    apiKey: process.env.API_KEY || 'keyHere',
+    apiSecret: process.env.API_SECRET || 'secretHere',
+    apiPassphrase: process.env.API_PASSPHRASE || 'apiPassPhraseHere',
+  },
+  customLogger,
+);
+```
+
+## The WS_LOGGER_CATEGORY Constant
+
+All internal log calls from the WebSocket client include a `category` field via the `WS_LOGGER_CATEGORY` constant, exported from the SDK:
+
+```typescript
+export const WS_LOGGER_CATEGORY = { category: 'kucoin-ws' };
+```
+
+This constant is spread into every log call alongside the actual message. If you write a logger that accepts structured metadata (such as pino or winston with JSON transport), you can use the `category` field to filter or route kucoin-api WebSocket logs independently from the rest of your application's logs.
+
+## Practical Patterns
+
+<Tabs>
+  <Tab title="Suppress Ping/Pong Noise">
+    WebSocket heartbeat messages (`Sending ping`, `Received pong`) appear at the `trace` level and fire every few seconds. This pattern keeps trace logging enabled for meaningful events while dropping the heartbeat noise:
+
+    ```typescript
+    import { DefaultLogger, WebsocketClient } from 'kucoin-api';
+
+    const SUPPRESS_TRACES = new Set(['Sending ping', 'Received pong']);
+
+    const logger = {
+      ...DefaultLogger,
+      trace: (...params: any[]) => {
+        if (SUPPRESS_TRACES.has(params[0])) {
+          return;
+        }
+        console.log('trace', JSON.stringify(params, null, 2));
+      },
+    };
+
+    const client = new WebsocketClient(
+      {
+        apiKey: 'apiKeyHere',
+        apiSecret: 'apiSecretHere',
+        apiPassphrase: 'apiPassPhraseHere',
+      },
+      logger,
+    );
+    ```
+  </Tab>
+
+  <Tab title="Integrate with winston">
+    Map the SDK's three log levels to a winston logger. Because winston uses different method names (`verbose` instead of `trace`), the mapping layer keeps your winston configuration unchanged:
+
+    ```typescript
+    import winston from 'winston';
+    import { WebsocketClient } from 'kucoin-api';
+
+    const winstonLogger = winston.createLogger({
+      level: 'debug',
+      format: winston.format.combine(
+        winston.format.timestamp(),
+        winston.format.json(),
+      ),
+      transports: [new winston.transports.Console()],
+    });
+
+    const sdkLogger = {
+      trace: (...params: any[]) => winstonLogger.verbose('[kucoin-ws]', { params }),
+      info:  (...params: any[]) => winstonLogger.info('[kucoin-ws]',  { params }),
+      error: (...params: any[]) => winstonLogger.error('[kucoin-ws]', { params }),
+    };
+
+    const client = new WebsocketClient(
+      {
+        apiKey: process.env.API_KEY!,
+        apiSecret: process.env.API_SECRET!,
+        apiPassphrase: process.env.API_PASSPHRASE!,
+      },
+      sdkLogger,
+    );
+    ```
+  </Tab>
+
+  <Tab title="Integrate with pino">
+    Pino's structured JSON output pairs well with the SDK's metadata objects. Pass the category through as a child logger to keep logs filterable:
+
+    ```typescript
+    import pino from 'pino';
+    import { WebsocketClient } from 'kucoin-api';
+
+    const baseLogger = pino({ level: 'trace' });
+    const wsLogger = baseLogger.child({ module: 'kucoin-ws' });
+
+    const sdkLogger = {
+      trace: (...params: any[]) => wsLogger.trace({ params }, params[0]),
+      info:  (...params: any[]) => wsLogger.info({ params },  params[0]),
+      error: (...params: any[]) => wsLogger.error({ params }, params[0]),
+    };
+
+    const client = new WebsocketClient(
+      {
+        apiKey: process.env.API_KEY!,
+        apiSecret: process.env.API_SECRET!,
+        apiPassphrase: process.env.API_PASSPHRASE!,
+      },
+      sdkLogger,
+    );
+    ```
+  </Tab>
+</Tabs>
+
+## Enabling HTTP-level Tracing
+
+For low-level REST debugging, the SDK also supports an environment variable that enables axios request/response interceptors. Set `KUCOINTRACE=1` before starting your process to print every outgoing request URL and method along with the full response body:
+
+```bash
+KUCOINTRACE=1 node your-script.js
+```
+
+<Warning>
+  HTTP trace mode logs full request payloads and response bodies to stdout. Never enable it in production — it will expose order details and other sensitive trading data in your logs.
+</Warning>

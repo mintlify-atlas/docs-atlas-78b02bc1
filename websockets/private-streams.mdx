@@ -1,0 +1,286 @@
+---
+title: "Private WebSocket Streams for Account & Orders"
+sidebarTitle: "Private Streams"
+description: "Receive real-time KuCoin order updates, balance changes, and position events via authenticated private WebSocket connections for spot, margin, and futures."
+---
+
+Private WebSocket streams deliver account-specific events such as order state changes, balance updates, and position changes. Unlike public streams, private connections require your API key, secret, and passphrase. The SDK handles authentication automatically when you subscribe to a private WsKey — no extra steps are needed beyond providing credentials in the constructor.
+
+## Authentication Flow
+
+When you call `subscribe()` with a private WsKey (`spotPrivateV1`, `futuresPrivateV1`, or `privateProV2`), the SDK:
+
+1. Fetches a signed connection token from the KuCoin REST API using your credentials.
+2. Opens a WebSocket connection using that token in the URL (V1) or as a query parameter (V2).
+3. Completes any exchange-level authentication handshake automatically.
+4. Sends your subscription requests once the connection is ready.
+
+<Warning>
+  The `apiPassphrase` is **not** your KuCoin account login password. It is the custom passphrase you set when creating the API key in the KuCoin dashboard.
+</Warning>
+
+---
+
+## Spot Private V1 Streams
+
+Use the `spotPrivateV1` WsKey for all private spot and margin topics.
+
+<Steps>
+  <Step title="Create the client with credentials">
+    ```typescript
+    import { WebsocketClient } from 'kucoin-api';
+
+    const client = new WebsocketClient({
+      apiKey: process.env.API_KEY || 'keyHere',
+      apiSecret: process.env.API_SECRET || 'secretHere',
+      apiPassphrase: process.env.API_PASSPHRASE || 'apiPassPhraseHere',
+    });
+    ```
+  </Step>
+
+  <Step title="Register event handlers">
+    ```typescript
+    client.on('open', (data) => {
+      console.log('open: ', data?.wsKey);
+    });
+
+    client.on('update', (data) => {
+      console.info('data received: ', JSON.stringify(data));
+    });
+
+    client.on('reconnect', (data) => {
+      console.log('reconnect: ', data);
+    });
+
+    client.on('reconnected', (data) => {
+      console.log('reconnected: ', data);
+    });
+
+    client.on('close', (data) => {
+      console.error('close: ', data);
+    });
+
+    client.on('response', (data) => {
+      console.info('response: ', data);
+    });
+
+    client.on('exception', (data) => {
+      console.error('exception: ', {
+        msg: data.msg,
+        errno: data.errno,
+        code: data.code,
+        syscall: data.syscall,
+        hostname: data.hostname,
+      });
+    });
+    ```
+  </Step>
+
+  <Step title="Subscribe to private spot topics">
+    ```typescript
+    client.subscribe(
+      [
+        '/market/match:BTC-USDT',            // Private trade match (your fills)
+        '/spotMarket/tradeOrders',            // Spot order lifecycle updates (V1)
+        '/spotMarket/tradeOrdersV2',          // Spot order lifecycle updates (V2)
+        '/account/balance',                   // Account balance changes
+        '/spotMarket/advancedOrders',         // Stop orders triggered/cancelled
+      ],
+      'spotPrivateV1',
+    );
+    ```
+  </Step>
+</Steps>
+
+### Margin Private Topics
+
+Margin topics also use the `spotPrivateV1` WsKey:
+
+```typescript
+client.subscribe(
+  [
+    '/margin/position',                        // Cross margin position changes
+    '/margin/isolatedPosition:BTC-USDT',       // Isolated margin position changes
+    '/spotMarket/advancedOrders',              // Advanced stop orders
+  ],
+  'spotPrivateV1',
+);
+```
+
+---
+
+## Futures Private V1 Streams
+
+Use the `futuresPrivateV1` WsKey for futures-specific private events.
+
+```typescript
+import { WebsocketClient } from 'kucoin-api';
+
+const client = new WebsocketClient({
+  apiKey: process.env.API_KEY || 'keyHere',
+  apiSecret: process.env.API_SECRET || 'secretHere',
+  apiPassphrase: process.env.API_PASSPHRASE || 'apiPassPhraseHere',
+});
+
+client.on('open', (data) => console.log('open: ', data?.wsKey));
+client.on('update', (data) => console.info('data received: ', JSON.stringify(data)));
+client.on('reconnect', (data) => console.log('reconnect: ', data));
+client.on('reconnected', (data) => console.log('reconnected: ', data));
+client.on('close', (data) => console.error('close: ', data));
+client.on('response', (data) => console.info('response: ', data));
+client.on('exception', (data) => {
+  console.error('exception: ', {
+    msg: data.msg,
+    errno: data.errno,
+    code: data.code,
+    syscall: data.syscall,
+    hostname: data.hostname,
+  });
+});
+
+client.subscribe(
+  [
+    '/contractMarket/tradeOrders:XBTUSDM', // Order updates for a specific contract
+    '/contractMarket/tradeOrders',          // Order updates for all contracts
+    '/contractMarket/advancedOrders',       // Advanced stop orders
+    '/contractAccount/wallet',              // Futures wallet balance changes
+    '/contract/position:XBTUSDM',          // Position changes for a specific contract
+    '/contract/positionAll',               // Position changes for all contracts
+  ],
+  'futuresPrivateV1',
+);
+```
+
+<Accordion title="V1 private topic reference">
+  | Topic | WsKey | Description |
+  |---|---|---|
+  | `/spotMarket/tradeOrders` | `spotPrivateV1` | Spot HF order updates |
+  | `/spotMarket/tradeOrdersV2` | `spotPrivateV1` | Spot order updates (V2 format) |
+  | `/account/balance` | `spotPrivateV1` | Account balance changes |
+  | `/spotMarket/advancedOrders` | `spotPrivateV1` | Stop order triggers |
+  | `/market/match:SYMBOL` | `spotPrivateV1` | Your private trade fills |
+  | `/margin/position` | `spotPrivateV1` | Cross margin position changes |
+  | `/margin/isolatedPosition:SYMBOL` | `spotPrivateV1` | Isolated margin changes |
+  | `/contractMarket/tradeOrders` | `futuresPrivateV1` | Futures order updates (all) |
+  | `/contractMarket/tradeOrders:SYMBOL` | `futuresPrivateV1` | Futures order updates (single) |
+  | `/contractMarket/advancedOrders` | `futuresPrivateV1` | Futures stop orders |
+  | `/contractAccount/wallet` | `futuresPrivateV1` | Futures wallet balance |
+  | `/contract/position:SYMBOL` | `futuresPrivateV1` | Futures position (single) |
+  | `/contract/positionAll` | `futuresPrivateV1` | Futures positions (all) |
+</Accordion>
+
+---
+
+## Unified Private Pro V2 Streams
+
+The `privateProV2` WsKey provides a **single connection** covering both spot and futures private events. Use structured `WsTopicRequest` objects and set the appropriate `tradeType` in the payload.
+
+```typescript
+import { WebsocketClient, WS_KEY_MAP, WsTopicRequest } from 'kucoin-api';
+
+const client = new WebsocketClient({
+  apiKey: process.env.API_KEY || 'keyHere',
+  apiSecret: process.env.API_SECRET || 'secretHere',
+  apiPassphrase: process.env.API_PASSPHRASE || 'apiPassPhraseHere',
+});
+
+client.on('open', (data) => console.log('open: ', data?.wsKey));
+client.on('update', (data) => console.info('data received: ', JSON.stringify(data)));
+client.on('reconnect', (data) => console.log('reconnect: ', data));
+client.on('reconnected', (data) => console.log('reconnected: ', data));
+client.on('close', (data) => console.error('close: ', data));
+client.on('response', (data) => console.info('response: ', data));
+client.on('exception', (data) => {
+  console.error('exception: ', {
+    msg: data.msg,
+    errno: data.errno,
+    code: data.code,
+    syscall: data.syscall,
+    hostname: data.hostname,
+  });
+});
+
+// Subscribe to a single topic
+const orderAllSpotRequest: WsTopicRequest = {
+  topic: 'orderAll',
+  payload: {
+    tradeType: 'SPOT', // SPOT / FUTURES / ISOLATED / CROSS / UNIFIED
+  },
+};
+client.subscribe(orderAllSpotRequest, WS_KEY_MAP.privateProV2);
+
+// Subscribe to multiple topics in one call
+client.subscribe(
+  [
+    // All orders across trade types
+    {
+      topic: 'orderAll',
+      payload: { tradeType: 'UNIFIED' },
+    },
+    // Orders for a specific symbol
+    {
+      topic: 'order',
+      payload: {
+        tradeType: 'SPOT',
+        symbol: 'BTC-USDT',
+      },
+    },
+    // All futures positions
+    {
+      topic: 'positionAll',
+      payload: { tradeType: 'FUTURES' },
+    },
+    // Position for a specific futures contract
+    {
+      topic: 'position',
+      payload: {
+        tradeType: 'FUTURES',
+        symbol: 'XBTUSDTM',
+      },
+    },
+    // Account balance updates
+    {
+      topic: 'balance',
+      payload: { accountType: 'SPOT' }, // SPOT / ISOLATED / CROSS / FUTURES / UNIFIED
+    },
+    // Trade/execution updates
+    {
+      topic: 'execution',
+      payload: { tradeType: 'SPOT' },
+    },
+    // Liquidation warnings (Unified only)
+    {
+      topic: 'lw',
+      payload: { tradeType: 'UNIFIED' },
+    },
+    // Leverage updates (Unified only)
+    {
+      topic: 'leverage',
+      payload: { tradeType: 'UNIFIED' },
+    },
+  ],
+  WS_KEY_MAP.privateProV2,
+);
+```
+
+<Note>
+  With `privateProV2`, a single authenticated WebSocket connection replaces the two separate V1 private connections (`spotPrivateV1` and `futuresPrivateV1`). This reduces overhead and simplifies connection management.
+</Note>
+
+---
+
+## Reconnection and Re-authentication
+
+Private connections reconnect with the same automatic behaviour as public ones, with one addition: **authentication is re-executed automatically** after reconnect because a fresh token is fetched via the REST API.
+
+Your subscriptions are cached internally and replayed in full after every successful reconnection. The `reconnected` event fires once the connection is live and topics are active again. No manual intervention is needed.
+
+<Tip>
+  To be notified when the private connection is authenticated (useful for debugging), listen to the `authenticated` event emitted by the internal `WebsocketClient`:
+
+  ```typescript
+  client.on('authenticated', (data) => {
+    console.info('ws has authenticated', data?.wsKey);
+  });
+  ```
+</Tip>

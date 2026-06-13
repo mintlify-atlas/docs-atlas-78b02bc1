@@ -1,0 +1,495 @@
+---
+title: "SpotClient Account & Sub-Account Methods"
+sidebarTitle: "Account"
+description: "Manage spot/margin balances, transaction ledgers, sub-accounts, sub-account APIs, and trading-fee queries using the KuCoin SpotClient."
+---
+
+The `SpotClient` account group covers everything related to your KuCoin identity and balance state: reading service health, inspecting your API key details, listing spot and margin balances, paging through account ledgers, and managing the full lifecycle of sub-accounts and their dedicated API keys. All authenticated endpoints require `apiKey`, `apiSecret`, and `apiPassphrase` to be provided when constructing the client. Public endpoints (such as `getMyIp` and `getServiceStatus`) can be called without credentials.
+
+<Note>
+  All authenticated methods automatically sign requests. Pass your credentials once at client construction and every subsequent call will include the correct HMAC signature.
+</Note>
+
+---
+
+## Service & Identity
+
+<Accordion title="getMyIp()">
+  Returns the public IP address that KuCoin sees for the current request. Useful for allowlist verification.
+
+  **Endpoint:** `GET api/v1/ip` — Public
+
+  ```typescript
+  getMyIp(): Promise<APISuccessResponse<number>>
+  ```
+
+  **Example**
+
+  ```typescript
+  import { SpotClient } from 'kucoin-api';
+
+  const client = new SpotClient();
+  const ip = await client.getMyIp();
+  console.log(ip.data); // e.g. "203.0.113.42"
+  ```
+</Accordion>
+
+<Accordion title="getServiceStatus()">
+  Returns the current operational status of the KuCoin platform (open / close / cancelonly).
+
+  **Endpoint:** `GET api/v1/status` — Public
+
+  ```typescript
+  getServiceStatus(): Promise<APISuccessResponse<ServiceStatus>>
+  ```
+
+  **Example**
+
+  ```typescript
+  const status = await client.getServiceStatus();
+  console.log(status.data.msg); // "open"
+  ```
+</Accordion>
+
+<Accordion title="getAccountSummary()">
+  Returns a summary of the authenticated account — UID, sub-account count, KYC level, futures/margin enabled flags, and more.
+
+  **Endpoint:** `GET api/v2/user-info` — 🔒 Auth required
+
+  ```typescript
+  getAccountSummary(): Promise<APISuccessResponse<SpotAccountSummary>>
+  ```
+
+  <CodeGroup>
+  ```typescript TypeScript
+  import { SpotClient } from 'kucoin-api';
+
+  const client = new SpotClient({
+    apiKey: 'apiKeyHere',
+    apiSecret: 'apiSecretHere',
+    apiPassphrase: 'apiPassPhraseHere',
+  });
+
+  const summary = await client.getAccountSummary();
+  console.log(summary.data);
+  ```
+
+  ```javascript JavaScript (CommonJS)
+  const { SpotClient } = require('kucoin-api');
+
+  const client = new SpotClient({
+    apiKey: 'apiKeyHere',
+    apiSecret: 'apiSecretHere',
+    apiPassphrase: 'apiPassPhraseHere',
+  });
+
+  client.getAccountSummary()
+    .then((response) => console.log(response.data))
+    .catch((error) => console.error(error));
+  ```
+  </CodeGroup>
+</Accordion>
+
+<Accordion title="getApikeyInfo()">
+  Returns details about the API key currently in use — remark, permissions, IP whitelist, expiry, and whether it belongs to a sub-account.
+
+  **Endpoint:** `GET api/v1/user/api-key` — 🔒 Auth required
+
+  ```typescript
+  getApikeyInfo(): Promise<APISuccessResponse<ApiKeyInfo>>
+  ```
+</Accordion>
+
+---
+
+## Balances
+
+<Accordion title="getBalances(params?)">
+  Lists all accounts (spot, main, trade, margin) along with their available and hold balances. Optionally filter by `currency` or `type`.
+
+  **Endpoint:** `GET api/v1/accounts` — 🔒 Auth required
+
+  ```typescript
+  getBalances(params?: GetBalancesRequest): Promise<APISuccessResponse<Balances[]>>
+  ```
+
+  <ParamField query="currency" type="string">
+    Filter by currency ticker, e.g. `"BTC"`.
+  </ParamField>
+  <ParamField query="type" type="string">
+    Account type: `"main"` or `"trade"`.
+  </ParamField>
+
+  <CodeGroup>
+  ```typescript TypeScript
+  import { SpotClient } from 'kucoin-api';
+
+  const client = new SpotClient({
+    apiKey: 'apiKeyHere',
+    apiSecret: 'apiSecretHere',
+    apiPassphrase: 'apiPassPhraseHere',
+  });
+
+  // Fetch all trade-account balances
+  const balances = await client.getBalances({ type: 'trade' });
+  console.log(balances.data);
+  ```
+
+  ```javascript JavaScript (CommonJS)
+  const { SpotClient } = require('kucoin-api');
+
+  const client = new SpotClient({
+    apiKey: 'apiKeyHere',
+    apiSecret: 'apiSecretHere',
+    apiPassphrase: 'apiPassPhraseHere',
+  });
+
+  client.getBalances({ currency: 'USDT' })
+    .then((response) => console.log(response))
+    .catch((error) => console.error(error));
+  ```
+  </CodeGroup>
+</Accordion>
+
+<Accordion title="getAccountDetail(params)">
+  Fetches balance and hold amounts for a single account by its `accountId`.
+
+  **Endpoint:** `GET api/v1/accounts/{accountId}` — 🔒 Auth required
+
+  ```typescript
+  getAccountDetail(params: { accountId: any }): Promise<APISuccessResponse<Account>>
+  ```
+
+  <ParamField path="accountId" type="string" required>
+    The unique account ID returned by `getBalances`.
+  </ParamField>
+</Accordion>
+
+<Accordion title="getMarginBalance(params?)">
+  Returns cross-margin account details including assets, liabilities, and available amounts.
+
+  **Endpoint:** `GET api/v3/margin/accounts` — 🔒 Auth required
+
+  ```typescript
+  getMarginBalance(params?: GetMarginBalanceRequest): Promise<APISuccessResponse<MarginBalance>>
+  ```
+
+  <ParamField query="quoteCurrency" type="string">
+    Filter accounts by quote currency.
+  </ParamField>
+  <ParamField query="queryType" type="string">
+    `"MARGIN"` (default), `"MARGIN_V2"`, or `"ALL"`. Prefer `"MARGIN"`.
+  </ParamField>
+</Accordion>
+
+<Accordion title="getIsolatedMarginBalance(params?)">
+  Returns isolated-margin account details for one or all trading pairs.
+
+  **Endpoint:** `GET api/v3/isolated/accounts` — 🔒 Auth required
+
+  ```typescript
+  getIsolatedMarginBalance(params?: GetIsolatedMarginBalanceRequest): Promise<APISuccessResponse<IsolatedMarginBalance[]>>
+  ```
+
+  <ParamField query="symbol" type="string">
+    Filter by trading pair, e.g. `"BTC-USDT"`.
+  </ParamField>
+  <ParamField query="quoteCurrency" type="string">
+    Filter by quote currency.
+  </ParamField>
+  <ParamField query="queryType" type="string">
+    `"ISOLATED"` (default), `"ISOLATED_V2"`, or `"ALL"`. Prefer `"ISOLATED"`.
+  </ParamField>
+</Accordion>
+
+---
+
+## Account Ledgers
+
+<Accordion title="getTransactions(params?)">
+  Paginated list of transaction records (deposits, withdrawals, trades, transfers) for spot and margin accounts. Results are sorted newest-first.
+
+  **Endpoint:** `GET api/v1/accounts/ledgers` — 🔒 Auth required
+
+  ```typescript
+  getTransactions(params?: GetSpotTransactionsRequest): Promise<APISuccessResponse<SpotAccountTransactions>>
+  ```
+
+  <ParamField query="currency" type="string">
+    Filter by currency.
+  </ParamField>
+  <ParamField query="direction" type="string">
+    `"in"` (credits) or `"out"` (debits).
+  </ParamField>
+  <ParamField query="bizType" type="string">
+    Business type: `"DEPOSIT"`, `"WITHDRAW"`, `"TRANSFER"`, `"SUB_TRANSFER"`, `"TRADE_EXCHANGE"`, `"MARGIN_EXCHANGE"`, `"KUCOIN_BONUS"`, `"BROKER_TRANSFER"`, or `"REBATE"`.
+  </ParamField>
+  <ParamField query="startAt" type="number">
+    Start timestamp in milliseconds.
+  </ParamField>
+  <ParamField query="endAt" type="number">
+    End timestamp in milliseconds.
+  </ParamField>
+  <ParamField query="currentPage" type="number">
+    Page number (default: 1).
+  </ParamField>
+  <ParamField query="pageSize" type="number">
+    Page size (default: 50, max: 500).
+  </ParamField>
+</Accordion>
+
+<Accordion title="getHFTransactions(params?)">
+  Paginated ledger for the high-frequency trading (HF) account. Supports multi-coin queries. Results are sorted by `createdAt` descending.
+
+  **Endpoint:** `GET api/v1/hf/accounts/ledgers` — 🔒 Auth required
+
+  ```typescript
+  getHFTransactions(params: AccountHFTransactionsRequest): Promise<APISuccessResponse<SpotAccountTransaction[]>>
+  ```
+
+  <ParamField query="currency" type="string">
+    Filter by currency.
+  </ParamField>
+  <ParamField query="direction" type="string">
+    `"in"` or `"out"`.
+  </ParamField>
+  <ParamField query="bizType" type="string">
+    `"TRANSFER"`, `"TRADE_EXCHANGE"`, `"RETURNED_FEES"`, `"DEDUCTION_FEES"`, or `"OTHER"`.
+  </ParamField>
+  <ParamField query="lastId" type="number">
+    Cursor for pagination — pass the `lastId` from the previous page.
+  </ParamField>
+  <ParamField query="limit" type="number">
+    Number of results (max: 200).
+  </ParamField>
+  <ParamField query="startAt" type="number">
+    Start timestamp in milliseconds.
+  </ParamField>
+  <ParamField query="endAt" type="number">
+    End timestamp in milliseconds.
+  </ParamField>
+</Accordion>
+
+---
+
+## Sub-Accounts
+
+<Accordion title="createSubAccount(params)">
+  Creates a new sub-account under the master account.
+
+  **Endpoint:** `POST api/v2/sub/user/created` — 🔒 Auth required
+
+  ```typescript
+  createSubAccount(params: CreateSubAccountRequest): Promise<APISuccessResponse<CreateSubAccount>>
+  ```
+
+  <ParamField body="subName" type="string" required>
+    Username for the sub-account (5–32 alphanumeric characters).
+  </ParamField>
+  <ParamField body="password" type="string" required>
+    Login password for the sub-account.
+  </ParamField>
+  <ParamField body="access" type="string" required>
+    Permission scope, e.g. `"Spot"`.
+  </ParamField>
+  <ParamField body="remarks" type="string">
+    Optional label or note.
+  </ParamField>
+</Accordion>
+
+<Accordion title="getSubAccountsV2(params?)">
+  Returns a paginated list of sub-accounts with summary information.
+
+  **Endpoint:** `GET api/v2/sub/user` — 🔒 Auth required
+
+  ```typescript
+  getSubAccountsV2(params?: { currentPage?: number; pageSize?: number }): Promise<APISuccessResponse<SubAccountsV2>>
+  ```
+
+  <ParamField query="currentPage" type="number">
+    Page number (default: 1).
+  </ParamField>
+  <ParamField query="pageSize" type="number">
+    Items per page (default: 10, max: 100).
+  </ParamField>
+</Accordion>
+
+<Accordion title="getSubAccountBalance(params)">
+  Returns the balance detail for a specific sub-account by its user ID.
+
+  **Endpoint:** `GET api/v1/sub-accounts/{subUserId}` — 🔒 Auth required
+
+  ```typescript
+  getSubAccountBalance(params: {
+    subUserId: string;
+    includeBaseAmount: boolean;
+    baseCurrency?: string;
+    baseAmount?: string;
+  }): Promise<APISuccessResponse<SubAccountBalance>>
+  ```
+
+  <ParamField path="subUserId" type="string" required>
+    The sub-account's unique user ID.
+  </ParamField>
+  <ParamField query="includeBaseAmount" type="boolean" required>
+    Whether to include base-currency equivalent balances.
+  </ParamField>
+  <ParamField query="baseCurrency" type="string">
+    Base currency for amount conversion (e.g. `"USDT"`).
+  </ParamField>
+</Accordion>
+
+<Accordion title="getSubAccountBalancesV2(params?)">
+  Returns paginated spot balances for all sub-accounts.
+
+  **Endpoint:** `GET api/v2/sub-accounts` — 🔒 Auth required
+
+  ```typescript
+  getSubAccountBalancesV2(params?: { currentPage?: number; pageSize?: number }): Promise<APISuccessResponse<SubAccountBalancesV2>>
+  ```
+</Accordion>
+
+---
+
+## Sub-Account API Keys
+
+<Accordion title="createSubAPI(params)">
+  Creates a new API key for a sub-account.
+
+  **Endpoint:** `POST api/v1/sub/api-key` — 🔒 Auth required
+
+  ```typescript
+  createSubAPI(params: CreateSubAccountAPIRequest): Promise<APISuccessResponse<CreateSubAPI>>
+  ```
+
+  <ParamField body="subName" type="string" required>
+    The sub-account username.
+  </ParamField>
+  <ParamField body="passphrase" type="string" required>
+    Passphrase for the new API key.
+  </ParamField>
+  <ParamField body="remark" type="string" required>
+    Label for the key.
+  </ParamField>
+  <ParamField body="permission" type="string">
+    Comma-separated permissions: `"General"`, `"Spot"`, `"Futures"`, `"Margin"`.
+  </ParamField>
+  <ParamField body="ipWhitelist" type="string">
+    Comma-separated IP addresses allowed to use the key.
+  </ParamField>
+  <ParamField body="expire" type="string">
+    Expiry in days: `"30"`, `"90"`, `"180"`, or `"0"` (no expiry).
+  </ParamField>
+</Accordion>
+
+<Accordion title="updateSubAPI(params)">
+  Modifies an existing sub-account API key's permissions, IP whitelist, or expiry.
+
+  **Endpoint:** `POST api/v1/sub/api-key/update` — 🔒 Auth required
+
+  ```typescript
+  updateSubAPI(params: UpdateSubAccountAPIRequest): Promise<APISuccessResponse<UpdateSubAPI>>
+  ```
+
+  <ParamField body="subName" type="string" required>
+    Sub-account username.
+  </ParamField>
+  <ParamField body="apiKey" type="string" required>
+    The API key string to modify.
+  </ParamField>
+  <ParamField body="passphrase" type="string" required>
+    Current passphrase for authentication.
+  </ParamField>
+  <ParamField body="permission" type="string">
+    Updated permissions.
+  </ParamField>
+  <ParamField body="ipWhitelist" type="string">
+    Updated IP whitelist.
+  </ParamField>
+  <ParamField body="expire" type="string">
+    Updated expiry in days.
+  </ParamField>
+</Accordion>
+
+<Accordion title="getSubAPIs(params)">
+  Lists all API keys belonging to a sub-account.
+
+  **Endpoint:** `GET api/v1/sub/api-key` — 🔒 Auth required
+
+  ```typescript
+  getSubAPIs(params: { apiKey?: string; subName: string }): Promise<APISuccessResponse<SubAccountAPIInfo[]>>
+  ```
+
+  <ParamField query="subName" type="string" required>
+    Sub-account username.
+  </ParamField>
+  <ParamField query="apiKey" type="string">
+    Filter by a specific API key string.
+  </ParamField>
+</Accordion>
+
+<Accordion title="deleteSubAPI(params)">
+  Permanently deletes a sub-account API key.
+
+  **Endpoint:** `DELETE api/v1/sub/api-key` — 🔒 Auth required
+
+  ```typescript
+  deleteSubAPI(params: DeleteSubAccountAPIRequest): Promise<APISuccessResponse<DeleteSubAccountAPI>>
+  ```
+
+  <ParamField body="apiKey" type="string" required>
+    The API key string to delete.
+  </ParamField>
+  <ParamField body="passphrase" type="string" required>
+    Passphrase for authentication.
+  </ParamField>
+  <ParamField body="subName" type="string" required>
+    Sub-account username.
+  </ParamField>
+</Accordion>
+
+---
+
+## Trading Fees
+
+<Accordion title="getBasicUserFee(params?)">
+  Returns the base taker and maker fee rates for spot/margin trading at the current VIP level.
+
+  **Endpoint:** `GET api/v1/base-fee` — 🔒 Auth required
+
+  ```typescript
+  getBasicUserFee(params: { currencyType: number }): Promise<APISuccessResponse<{ takerFeeRate: string; makerFeeRate: string }>>
+  ```
+
+  <ParamField query="currencyType" type="number" required>
+    `0` for crypto, `1` for fiat.
+  </ParamField>
+
+  **Response fields**
+
+  <ResponseField name="takerFeeRate" type="string">
+    Taker fee rate as a decimal string (e.g. `"0.001"`).
+  </ResponseField>
+  <ResponseField name="makerFeeRate" type="string">
+    Maker fee rate as a decimal string.
+  </ResponseField>
+</Accordion>
+
+<Accordion title="getTradingPairFee(params)">
+  Returns the actual taker/maker fee rates for up to 10 trading pairs (comma-separated).
+
+  **Endpoint:** `GET api/v1/trade-fees` — 🔒 Auth required
+
+  ```typescript
+  getTradingPairFee(params: { symbol: string }): Promise<APISuccessResponse<{ symbol: string; takerFeeRate: string; makerFeeRate: string }[]>>
+  ```
+
+  <ParamField query="symbol" type="string" required>
+    Comma-separated trading pairs, e.g. `"BTC-USDT,ETH-USDT"`.
+  </ParamField>
+
+  ```typescript
+  const fees = await client.getTradingPairFee({ symbol: 'BTC-USDT,ETH-USDT' });
+  fees.data.forEach(f => console.log(f.symbol, f.takerFeeRate, f.makerFeeRate));
+  ```
+</Accordion>

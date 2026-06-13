@@ -1,0 +1,506 @@
+---
+title: "FuturesClient Position & Margin Management"
+sidebarTitle: "Positions"
+description: "Manage KuCoin Futures positions: query open and historical positions, switch margin modes, adjust leverage, deposit or withdraw isolated margin, and configure risk limits."
+---
+
+The `FuturesClient` provides full position and margin lifecycle management for KuCoin Futures. You can retrieve live position data, switch between isolated and cross margin modes (individually or in batch), adjust cross-margin leverage, manually add or remove isolated margin, query and update risk limit levels, and control whether the account operates in one-way or hedge mode. All methods in this section require authentication.
+
+---
+
+## Query Positions
+
+### `getPosition(params)`
+
+Returns position details for a single symbol using the v1 endpoint.
+
+<Note>
+  `getPosition` is deprecated. Prefer `getPositionV2` for new integrations.
+</Note>
+
+```typescript
+getPosition(params: { symbol: string }): Promise<APISuccessResponse<FuturesPosition>>
+```
+
+<ParamField query="symbol" type="string" required>
+  The futures contract symbol, e.g. `XBTUSDTM`.
+</ParamField>
+
+<ResponseField name="id" type="string">Position ID.</ResponseField>
+<ResponseField name="symbol" type="string">Contract symbol.</ResponseField>
+<ResponseField name="marginMode" type='"CROSS" | "ISOLATED"'>Current margin mode for this position.</ResponseField>
+<ResponseField name="currentQty" type="number">Position size in lots (negative = short).</ResponseField>
+<ResponseField name="avgEntryPrice" type="number">Average entry price.</ResponseField>
+<ResponseField name="markPrice" type="number">Current mark price.</ResponseField>
+<ResponseField name="unrealisedPnl" type="number">Unrealised profit/loss.</ResponseField>
+<ResponseField name="unrealisedPnlPcnt" type="number">Unrealised PnL as a fraction.</ResponseField>
+<ResponseField name="unrealisedRoePcnt" type="number">Return on equity percentage.</ResponseField>
+<ResponseField name="realisedPnl" type="number">Accumulated realised PnL.</ResponseField>
+<ResponseField name="liquidationPrice" type="number">Estimated liquidation price.</ResponseField>
+<ResponseField name="bankruptPrice" type="number">Bankruptcy price.</ResponseField>
+<ResponseField name="leverage" type="number">Current leverage.</ResponseField>
+<ResponseField name="isOpen" type="boolean">Whether the position is currently open.</ResponseField>
+<ResponseField name="positionSide" type="string">Position side; `BOTH` for one-way mode.</ResponseField>
+<ResponseField name="settleCurrency" type="string">Settlement currency.</ResponseField>
+
+<CodeGroup>
+```typescript getPosition (deprecated)
+import { FuturesClient } from 'kucoin-api';
+
+const client = new FuturesClient({
+  apiKey: 'apiKeyHere',
+  apiSecret: 'apiSecretHere',
+  apiPassphrase: 'apiPassPhraseHere',
+});
+
+const position = await client.getPosition({ symbol: 'XBTUSDTM' });
+console.log('Qty:', position.data.currentQty);
+console.log('Entry price:', position.data.avgEntryPrice);
+console.log('Unrealised PnL:', position.data.unrealisedPnl);
+```
+
+```typescript getPositionV2 (recommended)
+import { FuturesClient } from 'kucoin-api';
+
+const client = new FuturesClient({
+  apiKey: 'apiKeyHere',
+  apiSecret: 'apiSecretHere',
+  apiPassphrase: 'apiPassPhraseHere',
+});
+
+const position = await client.getPositionV2({ symbol: 'XBTUSDTM' });
+console.log('Mark price:', position.data.markPrice);
+console.log('Liq price:', position.data.liquidationPrice);
+```
+</CodeGroup>
+
+---
+
+### `getPositionV2(params)`
+
+Returns position details for a single symbol using the v2 endpoint (recommended).
+
+```typescript
+getPositionV2(params: { symbol: string }): Promise<APISuccessResponse<FuturesPosition>>
+```
+
+<ParamField query="symbol" type="string" required>The futures contract symbol.</ParamField>
+
+Returns the same `FuturesPosition` shape as `getPosition`. See response fields above.
+
+---
+
+### `getPositions(params?)`
+
+Returns a list of all currently open positions, optionally filtered by settlement currency.
+
+```typescript
+getPositions(params?: { currency?: string }): Promise<APISuccessResponse<FuturesPosition[]>>
+```
+
+<ParamField query="currency" type="string">
+  Filter positions by settlement currency, e.g. `USDT` (optional).
+</ParamField>
+
+```typescript
+const positions = await client.getPositions({ currency: 'USDT' });
+positions.data.forEach(p => {
+  console.log(`${p.symbol}: qty=${p.currentQty}, pnl=${p.unrealisedPnl}`);
+});
+```
+
+---
+
+### `getHistoryPositions(params?)`
+
+Returns paginated historical (closed) position records.
+
+```typescript
+getHistoryPositions(params?: {
+  symbol?: string;
+  from?: number;
+  to?: number;
+  limit?: number;
+  pageId?: number;
+}): Promise<APISuccessResponse<FuturesClosedPositions>>
+```
+
+<ParamField query="symbol" type="string">Filter by contract symbol (optional).</ParamField>
+<ParamField query="from" type="number">Start time (Unix ms, optional).</ParamField>
+<ParamField query="to" type="number">End time (Unix ms, optional).</ParamField>
+<ParamField query="limit" type="number">Maximum records per page (optional).</ParamField>
+<ParamField query="pageId" type="number">Page cursor for pagination (optional).</ParamField>
+
+<ResponseField name="currentPage" type="number">Current page.</ResponseField>
+<ResponseField name="pageSize" type="number">Page size.</ResponseField>
+<ResponseField name="totalNum" type="number">Total closed position records.</ResponseField>
+<ResponseField name="totalPage" type="number">Total pages.</ResponseField>
+<ResponseField name="items" type="FuturesClosedPosition[]">
+  <Expandable title="FuturesClosedPosition fields">
+    <ResponseField name="closeId" type="string">Close record ID.</ResponseField>
+    <ResponseField name="symbol" type="string">Contract symbol.</ResponseField>
+    <ResponseField name="pnl" type="string">Net PnL at close.</ResponseField>
+    <ResponseField name="tradeFee" type="string">Trade fees paid.</ResponseField>
+    <ResponseField name="fundingFee" type="string">Funding fees paid during the position's lifetime.</ResponseField>
+    <ResponseField name="openPrice" type="string">Average entry price.</ResponseField>
+    <ResponseField name="closePrice" type="string">Average close price.</ResponseField>
+    <ResponseField name="openTime" type="number">Position open timestamp.</ResponseField>
+    <ResponseField name="closeTime" type="number">Position close timestamp.</ResponseField>
+    <ResponseField name="leverage" type="string">Leverage used.</ResponseField>
+    <ResponseField name="marginMode" type='"CROSS" | "ISOLATED"'>Margin mode.</ResponseField>
+  </Expandable>
+</ResponseField>
+
+---
+
+## Margin Mode
+
+### `getMarginMode(params)`
+
+Returns the current margin mode (`ISOLATED` or `CROSS`) for the specified symbol.
+
+```typescript
+getMarginMode(params: { symbol: string }): Promise<
+  APISuccessResponse<{
+    symbol: string;
+    marginMode: 'ISOLATED' | 'CROSS';
+  }>
+>
+```
+
+<ParamField query="symbol" type="string" required>Futures contract symbol.</ParamField>
+
+---
+
+### `updateMarginMode(params)`
+
+Switches the margin mode for a specified symbol between `ISOLATED` and `CROSS`.
+
+```typescript
+updateMarginMode(params: {
+  symbol: string;
+  marginMode: 'ISOLATED' | 'CROSS';
+}): Promise<
+  APISuccessResponse<{
+    symbol: string;
+    marginMode: 'ISOLATED' | 'CROSS';
+  }>
+>
+```
+
+<ParamField body="symbol" type="string" required>Futures contract symbol.</ParamField>
+<ParamField body="marginMode" type='"ISOLATED" | "CROSS"' required>Target margin mode.</ParamField>
+
+<CodeGroup>
+```typescript Switch to cross margin
+import { FuturesClient } from 'kucoin-api';
+
+const client = new FuturesClient({
+  apiKey: 'apiKeyHere',
+  apiSecret: 'apiSecretHere',
+  apiPassphrase: 'apiPassPhraseHere',
+});
+
+const result = await client.updateMarginMode({
+  symbol: 'XBTUSDTM',
+  marginMode: 'CROSS',
+});
+console.log('New mode:', result.data.marginMode); // "CROSS"
+```
+
+```typescript Switch to isolated margin
+import { FuturesClient } from 'kucoin-api';
+
+const client = new FuturesClient({
+  apiKey: 'apiKeyHere',
+  apiSecret: 'apiSecretHere',
+  apiPassphrase: 'apiPassPhraseHere',
+});
+
+const result = await client.updateMarginMode({
+  symbol: 'XBTUSDTM',
+  marginMode: 'ISOLATED',
+});
+console.log('New mode:', result.data.marginMode); // "ISOLATED"
+```
+</CodeGroup>
+
+---
+
+### `batchSwitchMarginMode(params)`
+
+Switches the margin mode for multiple symbols at once.
+
+```typescript
+batchSwitchMarginMode(params: {
+  marginMode: 'ISOLATED' | 'CROSS';
+  symbols: string[];
+}): Promise<APISuccessResponse<BatchMarginModeUpdateResponse>>
+```
+
+<ParamField body="marginMode" type='"ISOLATED" | "CROSS"' required>Target margin mode for all listed symbols.</ParamField>
+<ParamField body="symbols" type="string[]" required>Array of futures contract symbols to update.</ParamField>
+
+<ResponseField name="marginMode" type="object">Map of `{ symbol: marginMode }` for each successfully updated symbol.</ResponseField>
+<ResponseField name="errors" type="array">
+  Array of error objects for any symbols that failed, each with `code`, `msg`, and `symbol`.
+</ResponseField>
+
+---
+
+## Position Mode
+
+### `getPositionMode()`
+
+Returns the current position mode for the account: one-way (`0`) or hedge (`1`).
+
+```typescript
+getPositionMode(): Promise<APISuccessResponse<GetPositionModeResponse>>
+```
+
+<ResponseField name="positionMode" type="0 | 1">
+  `0` = one-way mode (single BOTH-side position per symbol). `1` = hedge mode (separate LONG and SHORT positions).
+</ResponseField>
+
+---
+
+### `updatePositionMode(params)`
+
+Switches the account-wide position mode between one-way and hedge mode.
+
+```typescript
+updatePositionMode(params: { positionMode: '0' | '1' }): Promise<
+  APISuccessResponse<{ positionMode: '0' | '1' }>
+>
+```
+
+<ParamField body="positionMode" type='"0" | "1"' required>
+  `"0"` = one-way mode. `"1"` = hedge mode.
+</ParamField>
+
+<Note>
+  Switching position mode affects all futures trading pairs. Ensure all positions and open orders are closed before switching.
+</Note>
+
+---
+
+## Open Size
+
+### `getMaxOpenSize(params)`
+
+Returns the maximum number of contracts that can be opened at the given price and leverage.
+
+```typescript
+getMaxOpenSize(params: MaxOpenSizeRequest): Promise<APISuccessResponse<MaxOpenSize>>
+```
+
+<ParamField query="symbol" type="string" required>Futures contract symbol.</ParamField>
+<ParamField query="price" type="string" required>Order price as a string.</ParamField>
+<ParamField query="leverage" type="number" required>Intended leverage multiplier.</ParamField>
+
+<ResponseField name="symbol" type="string">Contract symbol.</ResponseField>
+<ResponseField name="maxBuyOpenSize" type="number">Maximum lots available for a long position.</ResponseField>
+<ResponseField name="maxSellOpenSize" type="number">Maximum lots available for a short position.</ResponseField>
+
+---
+
+## Isolated Margin Operations
+
+### `getMaxWithdrawMargin(params)`
+
+Returns the maximum amount of margin that can be manually withdrawn from the current isolated margin position.
+
+```typescript
+getMaxWithdrawMargin(params: { symbol: string }): Promise<APISuccessResponse<string>>
+```
+
+<ParamField query="symbol" type="string" required>Futures contract symbol.</ParamField>
+
+Returns a string representing the maximum withdrawable margin amount.
+
+---
+
+### `depositMargin(params)`
+
+Manually adds isolated margin to the specified position.
+
+```typescript
+depositMargin(params: {
+  symbol: string;
+  margin: number;
+  bizNo: string;
+}): Promise<APISuccessResponse<AddMargin>>
+```
+
+<ParamField body="symbol" type="string" required>Futures contract symbol.</ParamField>
+<ParamField body="margin" type="number" required>Amount of margin to add (in settlement currency).</ParamField>
+<ParamField body="bizNo" type="string" required>Unique business number for idempotency (client-generated).</ParamField>
+
+<ResponseField name="id" type="string">Position ID.</ResponseField>
+<ResponseField name="symbol" type="string">Contract symbol.</ResponseField>
+<ResponseField name="posMargin" type="number">Updated total position margin.</ResponseField>
+<ResponseField name="posCross" type="number">Amount of manually added margin.</ResponseField>
+<ResponseField name="realLeverage" type="number">Actual leverage after deposit.</ResponseField>
+<ResponseField name="liquidationPrice" type="number">Updated liquidation price.</ResponseField>
+
+---
+
+### `withdrawMargin(params)`
+
+Manually removes isolated margin from the specified position.
+
+```typescript
+withdrawMargin(params: {
+  symbol: string;
+  withdrawAmount: string;
+}): Promise<APISuccessResponse<string>>
+```
+
+<ParamField body="symbol" type="string" required>Futures contract symbol.</ParamField>
+<ParamField body="withdrawAmount" type="string" required>Amount of margin to remove as a string.</ParamField>
+
+Returns the withdrawn amount as a string on success.
+
+---
+
+## Cross Margin Leverage
+
+### `getCrossMarginLeverage(params)`
+
+Returns the current cross-margin leverage multiple for the specified symbol.
+
+```typescript
+getCrossMarginLeverage(params: { symbol: string }): Promise<
+  APISuccessResponse<{
+    symbol: string;
+    leverage: string;
+  }>
+>
+```
+
+<ParamField query="symbol" type="string" required>Futures contract symbol.</ParamField>
+
+---
+
+### `changeCrossMarginLeverage(params)`
+
+Updates the cross-margin leverage multiple for the specified symbol.
+
+```typescript
+changeCrossMarginLeverage(params: {
+  symbol: string;
+  leverage: string;
+}): Promise<
+  APISuccessResponse<{
+    symbol: string;
+    leverage: string;
+  }>
+>
+```
+
+<ParamField body="symbol" type="string" required>Futures contract symbol.</ParamField>
+<ParamField body="leverage" type="string" required>New leverage value as a string, e.g. `"10"`.</ParamField>
+
+```typescript
+const result = await client.changeCrossMarginLeverage({
+  symbol: 'XBTUSDTM',
+  leverage: '10',
+});
+console.log('Updated leverage:', result.data.leverage);
+```
+
+---
+
+## Risk Limits
+
+### `getRiskLimitLevel(params)`
+
+Returns the isolated margin risk limit levels available for the specified contract. Each level defines margin rates and maximum leverage.
+
+```typescript
+getRiskLimitLevel(params: { symbol: string }): Promise<
+  APISuccessResponse<FuturesRiskLimit[]>
+>
+```
+
+<ParamField path="symbol" type="string" required>Futures contract symbol.</ParamField>
+
+<ResponseField name="symbol" type="string">Contract symbol.</ResponseField>
+<ResponseField name="level" type="number">Risk limit level index.</ResponseField>
+<ResponseField name="maxRiskLimit" type="number">Maximum position value for this level.</ResponseField>
+<ResponseField name="minRiskLimit" type="number">Minimum position value for this level.</ResponseField>
+<ResponseField name="maxLeverage" type="number">Maximum allowed leverage at this level.</ResponseField>
+<ResponseField name="initialMargin" type="number">Initial margin rate.</ResponseField>
+<ResponseField name="maintainMargin" type="number">Maintenance margin rate.</ResponseField>
+
+---
+
+### `updateRiskLimitLevel(params)`
+
+Adjusts the isolated margin risk limit level for the specified symbol. Changing levels may cancel open orders.
+
+```typescript
+updateRiskLimitLevel(params: {
+  symbol: string;
+  level: number;
+}): Promise<boolean>
+```
+
+<ParamField body="symbol" type="string" required>Futures contract symbol.</ParamField>
+<ParamField body="level" type="number" required>Target risk limit level number.</ParamField>
+
+Returns `true` on successful submission.
+
+---
+
+## Cross Margin Requirements & Risk
+
+### `getCrossMarginRequirement(params)`
+
+Queries the cross-margin initial and maintenance margin requirements for a given position value.
+
+```typescript
+getCrossMarginRequirement(params: {
+  symbol: string;
+  positionValue: string;
+  leverage?: string;
+}): Promise<APISuccessResponse<CrossMarginRequirement>>
+```
+
+<ParamField query="symbol" type="string" required>Futures contract symbol.</ParamField>
+<ParamField query="positionValue" type="string" required>Hypothetical position value in quote currency.</ParamField>
+<ParamField query="leverage" type="string">Leverage to apply (optional).</ParamField>
+
+<ResponseField name="symbol" type="string">Contract symbol.</ResponseField>
+<ResponseField name="imr" type="string">Initial margin rate.</ResponseField>
+<ResponseField name="mmr" type="string">Maintenance margin rate.</ResponseField>
+<ResponseField name="size" type="number">Computed position size in lots.</ResponseField>
+<ResponseField name="positionValue" type="string">Input position value.</ResponseField>
+<ResponseField name="price" type="string">Reference price used for calculation.</ResponseField>
+
+---
+
+### `getCrossMarginRiskLimit(params)`
+
+Batch-fetches cross-margin risk limit data for a symbol across different margin and leverage combinations. Unlike isolated margin, cross-margin risk limits form a smooth curve rather than fixed tiers.
+
+```typescript
+getCrossMarginRiskLimit(params: {
+  symbol: string;
+  totalMargin?: string;
+  leverage?: number;
+}): Promise<APISuccessResponse<CrossMarginRiskLimit[]>>
+```
+
+<ParamField query="symbol" type="string" required>Futures contract symbol.</ParamField>
+<ParamField query="totalMargin" type="string">Total margin to evaluate against (optional).</ParamField>
+<ParamField query="leverage" type="number">Leverage to evaluate (optional).</ParamField>
+
+<ResponseField name="symbol" type="string">Contract symbol.</ResponseField>
+<ResponseField name="maxOpenSize" type="number">Maximum open position size.</ResponseField>
+<ResponseField name="maxOpenValue" type="string">Maximum open position value.</ResponseField>
+<ResponseField name="totalMargin" type="string">Total margin used in the calculation.</ResponseField>
+<ResponseField name="leverage" type="string">Leverage used.</ResponseField>
+<ResponseField name="mmr" type="string">Maintenance margin rate.</ResponseField>
+<ResponseField name="imr" type="string">Initial margin rate.</ResponseField>
+<ResponseField name="currency" type="string">Settlement currency.</ResponseField>

@@ -1,0 +1,540 @@
+---
+title: "FuturesClient Order Management Methods"
+sidebarTitle: "Trading"
+description: "Place, modify, cancel, and query futures orders — including stop, SLTP, batch, and multi-order operations — using the KuCoin FuturesClient SDK."
+---
+
+The `FuturesClient` provides a comprehensive set of order management methods for KuCoin Futures. You can submit market and limit orders, place take-profit/stop-loss (SLTP) orders, batch-cancel by symbol, and query fills or open orders with rich filtering options. All order-placement and cancellation endpoints require authentication via API key, secret, and passphrase.
+
+<Note>
+  All order endpoints require a valid `apiKey`, `apiSecret`, and `apiPassphrase` when constructing `FuturesClient`. Use `client.generateNewOrderID()` to produce a nanoid-based unique `clientOid` for each order.
+</Note>
+
+---
+
+## Place Orders
+
+### `submitOrder(params)`
+
+Places a new futures order (limit or market) in the trading system.
+
+```typescript
+submitOrder(params: Order): Promise<
+  APISuccessResponse<{
+    orderId?: string;
+    clientOid?: string;
+  }>
+>
+```
+
+<Accordion title="Order interface — all fields">
+  <ParamField body="clientOid" type="string" required>
+    Unique client order ID. Use `client.generateNewOrderID()` or supply your own UUID (max 32 chars).
+  </ParamField>
+  <ParamField body="side" type='"buy" | "sell"' required>
+    Order direction.
+  </ParamField>
+  <ParamField body="symbol" type="string" required>
+    Futures contract symbol, e.g. `XBTUSDTM`.
+  </ParamField>
+  <ParamField body="type" type='"limit" | "market"'>
+    Order type. Defaults to `limit` if omitted.
+  </ParamField>
+  <ParamField body="leverage" type="number">
+    Leverage multiplier, e.g. `5` or `10`.
+  </ParamField>
+  <ParamField body="price" type="string">
+    Limit price (required for `limit` orders).
+  </ParamField>
+  <ParamField body="size" type="number">
+    Number of contract lots to trade.
+  </ParamField>
+  <ParamField body="qty" type="string">
+    Quantity in base currency (alternative to `size`).
+  </ParamField>
+  <ParamField body="valueQty" type="string">
+    Quantity in quote currency (alternative to `size`).
+  </ParamField>
+  <ParamField body="marginMode" type='"ISOLATED" | "CROSS"'>
+    Margin mode. Defaults to `ISOLATED`.
+  </ParamField>
+  <ParamField body="timeInForce" type='"GTC" | "IOC" | "RPI"'>
+    Time-in-force policy. `GTC` = Good Till Cancelled (default), `IOC` = Immediate or Cancel, `RPI` = Retail Price Improvement (Futures only).
+  </ParamField>
+  <ParamField body="reduceOnly" type="boolean">
+    If `true`, the order can only reduce an existing position.
+  </ParamField>
+  <ParamField body="closeOrder" type="boolean">
+    If `true`, closes the entire position. Side/size are determined automatically.
+  </ParamField>
+  <ParamField body="forceHold" type="boolean">
+    If `true`, forcibly reserves margin even if the position would be reduced.
+  </ParamField>
+  <ParamField body="stop" type='"down" | "up"'>
+    Stop order trigger direction.
+  </ParamField>
+  <ParamField body="stopPrice" type="string">
+    Stop trigger price.
+  </ParamField>
+  <ParamField body="stopPriceType" type='"TP" | "MP" | "IP"'>
+    Price type for stop trigger: `TP` = trade price, `MP` = mark price, `IP` = index price.
+  </ParamField>
+  <ParamField body="postOnly" type="boolean">
+    If `true`, the order is rejected if it would immediately fill (maker-only).
+  </ParamField>
+  <ParamField body="hidden" type="boolean">
+    Hidden order (not visible in the order book).
+  </ParamField>
+  <ParamField body="iceberg" type="boolean">
+    Iceberg order; only `visibleSize` lots are shown in the book.
+  </ParamField>
+  <ParamField body="visibleSize" type="string">
+    Visible portion of an iceberg order.
+  </ParamField>
+  <ParamField body="positionSide" type='"BOTH" | "LONG" | "SHORT"'>
+    Position side for hedge mode.
+  </ParamField>
+  <ParamField body="stp" type='"CN" | "CO" | "CB"'>
+    Self-trade prevention policy.
+  </ParamField>
+  <ParamField body="remark" type="string">
+    Optional order remark (max 100 chars).
+  </ParamField>
+</Accordion>
+
+<ResponseField name="orderId" type="string">Exchange-assigned order ID.</ResponseField>
+<ResponseField name="clientOid" type="string">Client order ID echoed back.</ResponseField>
+
+<CodeGroup>
+```typescript Market order (long)
+import { FuturesClient } from 'kucoin-api';
+
+const client = new FuturesClient({
+  apiKey: 'apiKeyHere',
+  apiSecret: 'apiSecretHere',
+  apiPassphrase: 'apiPassPhraseHere',
+});
+
+// Market long: buy 1 lot of XBTUSDTM at 2x leverage
+const result = await client.submitOrder({
+  clientOid: client.generateNewOrderID(),
+  side: 'buy',
+  symbol: 'XBTUSDTM',
+  type: 'market',
+  size: 1,
+  leverage: 2,
+});
+console.log('Order ID:', result.data.orderId);
+```
+
+```typescript Limit order (short)
+import { FuturesClient } from 'kucoin-api';
+
+const client = new FuturesClient({
+  apiKey: 'apiKeyHere',
+  apiSecret: 'apiSecretHere',
+  apiPassphrase: 'apiPassPhraseHere',
+});
+
+// Limit short: sell 2 lots at a specific price, 5x leverage
+const result = await client.submitOrder({
+  clientOid: client.generateNewOrderID(),
+  side: 'sell',
+  symbol: 'XBTUSDTM',
+  type: 'limit',
+  price: '70300.00',
+  size: 2,
+  leverage: 5,
+  timeInForce: 'GTC',
+});
+console.log('Order ID:', result.data.orderId);
+```
+
+```typescript Close position
+import { FuturesClient } from 'kucoin-api';
+
+const client = new FuturesClient({
+  apiKey: 'apiKeyHere',
+  apiSecret: 'apiSecretHere',
+  apiPassphrase: 'apiPassPhraseHere',
+});
+
+// Close the entire position (side/size set automatically)
+const result = await client.submitOrder({
+  clientOid: client.generateNewOrderID(),
+  symbol: 'XBTUSDTM',
+  type: 'market',
+  closeOrder: true,
+});
+console.log('Close order ID:', result.data.orderId);
+```
+</CodeGroup>
+
+---
+
+### `submitNewOrderTest(params)`
+
+Identical to `submitOrder` but performs a dry-run to validate your request parameters and API signature without placing a live order.
+
+```typescript
+submitNewOrderTest(params: Order): Promise<{
+  orderId?: string;
+  clientOid?: string;
+}>
+```
+
+Accepts the same `Order` interface as `submitOrder`. Useful for verifying credential setup before going live.
+
+---
+
+### `submitSLTPOrder(params)`
+
+Places a combined take-profit and stop-loss order. Accepts the `SLTPOrder` interface, which extends `Order` with dedicated trigger fields.
+
+```typescript
+submitSLTPOrder(params: SLTPOrder): Promise<
+  APISuccessResponse<{
+    orderId?: string;
+    clientOid?: string;
+  }>
+>
+```
+
+<ParamField body="clientOid" type="string" required>Unique client order ID.</ParamField>
+<ParamField body="side" type='"buy" | "sell"' required>Order direction.</ParamField>
+<ParamField body="symbol" type="string" required>Futures contract symbol.</ParamField>
+<ParamField body="type" type='"limit" | "market"' required>Order type.</ParamField>
+<ParamField body="triggerStopUpPrice" type="string">Take-profit trigger price (triggers when price rises to this level).</ParamField>
+<ParamField body="triggerStopDownPrice" type="string">Stop-loss trigger price (triggers when price falls to this level).</ParamField>
+<ParamField body="stopPriceType" type='"TP" | "MP" | "IP"'>Price type for trigger: trade price, mark price, or index price.</ParamField>
+<ParamField body="leverage" type="number">Leverage multiplier.</ParamField>
+<ParamField body="price" type="string">Limit price (required for `limit` type).</ParamField>
+<ParamField body="size" type="number">Contract lots.</ParamField>
+<ParamField body="marginMode" type='"ISOLATED" | "CROSS"'>Margin mode.</ParamField>
+
+```typescript
+const result = await client.submitSLTPOrder({
+  clientOid: client.generateNewOrderID(),
+  side: 'sell',
+  symbol: 'XBTUSDTM',
+  type: 'market',
+  leverage: 5,
+  size: 2,
+  triggerStopDownPrice: '60000.00', // stop-loss
+  triggerStopUpPrice: '80000.00',   // take-profit
+  stopPriceType: 'MP',              // based on mark price
+});
+```
+
+---
+
+### `submitMultipleOrders(params)`
+
+Places multiple futures orders in a single API call. Accepts an array of `Order` objects.
+
+```typescript
+submitMultipleOrders(params: Order[]): Promise<
+  APISuccessResponse<SubmitMultipleOrdersFuturesResponse[]>
+>
+```
+
+<ResponseField name="orderId" type="string">Exchange-assigned order ID.</ResponseField>
+<ResponseField name="clientOid" type="string">Client order ID.</ResponseField>
+<ResponseField name="symbol" type="string">Symbol the order was placed on.</ResponseField>
+<ResponseField name="code" type="string">Result code; `"200000"` indicates success.</ResponseField>
+<ResponseField name="msg" type="string">Result message (empty on success).</ResponseField>
+
+```typescript
+const results = await client.submitMultipleOrders([
+  {
+    clientOid: client.generateNewOrderID(),
+    side: 'buy',
+    symbol: 'XBTUSDTM',
+    type: 'limit',
+    price: '60000',
+    size: 1,
+    leverage: 5,
+  },
+  {
+    clientOid: client.generateNewOrderID(),
+    side: 'sell',
+    symbol: 'XBTUSDTM',
+    type: 'limit',
+    price: '70000',
+    size: 1,
+    leverage: 5,
+  },
+]);
+
+results.data.forEach(r => console.log(r.orderId, r.code));
+```
+
+---
+
+## Cancel Orders
+
+### `cancelOrderById(params)`
+
+Cancels an open order (including stop orders) by its exchange-assigned order ID.
+
+```typescript
+cancelOrderById(params: { orderId: string }): Promise<
+  APISuccessResponse<{ cancelledOrderIds: string[] }>
+>
+```
+
+<ParamField path="orderId" type="string" required>Exchange order ID to cancel.</ParamField>
+
+```typescript
+const result = await client.cancelOrderById({ orderId: '5bd6e9286d99522a52e458de' });
+console.log('Cancelled:', result.data.cancelledOrderIds);
+```
+
+---
+
+### `cancelOrderByClientOid(params)`
+
+Cancels an order by client order ID. Requires both `clientOid` and `symbol`.
+
+```typescript
+cancelOrderByClientOid(params: {
+  clientOid: string;
+  symbol: string;
+}): Promise<APISuccessResponse<{ clientOid: string }>>
+```
+
+<ParamField path="clientOid" type="string" required>Client order ID to cancel.</ParamField>
+<ParamField path="symbol" type="string" required>Symbol the order was placed on.</ParamField>
+
+---
+
+### `cancelAllOrdersV3(params?)`
+
+Cancels **all** open orders (excluding stop orders) for the specified symbol in one call.
+
+```typescript
+cancelAllOrdersV3(params: { symbol: string }): Promise<
+  APISuccessResponse<{ cancelledOrderIds: string[] }>
+>
+```
+
+<ParamField path="symbol" type="string" required>Cancel all active orders for this symbol.</ParamField>
+
+---
+
+### `cancelAllStopOrders(params?)`
+
+Cancels all untriggered stop orders. Optionally filter by symbol.
+
+```typescript
+cancelAllStopOrders(params?: { symbol?: string }): Promise<
+  APISuccessResponse<{ cancelledOrderIds: string[] }>
+>
+```
+
+<ParamField path="symbol" type="string">Limit cancellation to this symbol (optional).</ParamField>
+
+---
+
+### `batchCancelOrders(params)`
+
+Cancels multiple orders simultaneously by providing either a list of order IDs or a list of client OID + symbol pairs.
+
+```typescript
+batchCancelOrders(params: BatchCancelOrdersRequest): Promise<
+  APISuccessResponse<BatchCancelOrderResult[]>
+>
+```
+
+<ParamField body="orderIdsList" type="string[]">
+  List of exchange order IDs to cancel. Takes precedence over `clientOidsList` if both are provided.
+</ParamField>
+<ParamField body="clientOidsList" type="{ symbol: string; clientOid: string }[]">
+  List of `{ symbol, clientOid }` pairs to cancel (used when `orderIdsList` is not provided).
+</ParamField>
+
+<ResponseField name="orderId" type="string | null">Cancelled order ID (or null if not applicable).</ResponseField>
+<ResponseField name="clientOid" type="string | null">Cancelled client OID (or null).</ResponseField>
+<ResponseField name="code" type="string">Result code; `"200000"` = success.</ResponseField>
+<ResponseField name="msg" type="string">Result message.</ResponseField>
+
+---
+
+## Query Orders
+
+### `getOrders(params?)`
+
+Returns a paginated list of orders filtered by status, symbol, side, and type.
+
+```typescript
+getOrders(params?: GetOrdersRequest): Promise<APISuccessResponse<FuturesOrders>>
+```
+
+<ParamField query="status" type='"active" | "done"' required>Filter by order status.</ParamField>
+<ParamField query="symbol" type="string">Filter by symbol (optional).</ParamField>
+<ParamField query="side" type='"buy" | "sell"' required>Filter by order side.</ParamField>
+<ParamField query="type" type='"limit" | "market" | "limit_stop" | "market_stop"' required>Filter by order type.</ParamField>
+<ParamField query="startAt" type="number">Start time (Unix ms, optional).</ParamField>
+<ParamField query="endAt" type="number">End time (Unix ms, optional).</ParamField>
+<ParamField query="currentPage" type="number">Page number (optional).</ParamField>
+<ParamField query="pageSize" type="number">Results per page (optional).</ParamField>
+
+<ResponseField name="currentPage" type="number">Current page number.</ResponseField>
+<ResponseField name="pageSize" type="number">Page size.</ResponseField>
+<ResponseField name="totalNum" type="number">Total matching orders.</ResponseField>
+<ResponseField name="totalPage" type="number">Total pages.</ResponseField>
+<ResponseField name="items" type="FuturesOrder[]">Array of order objects.</ResponseField>
+
+---
+
+### `getStopOrders(params?)`
+
+Returns a paginated list of untriggered stop orders.
+
+```typescript
+getStopOrders(params?: GetStopOrdersRequest): Promise<APISuccessResponse<FuturesOrders>>
+```
+
+<ParamField query="symbol" type="string">Filter by symbol (optional).</ParamField>
+<ParamField query="side" type='"buy" | "sell"'>Filter by side (optional).</ParamField>
+<ParamField query="type" type='"limit" | "market"'>Filter by type (optional).</ParamField>
+<ParamField query="startAt" type="number">Start time (Unix ms, optional).</ParamField>
+<ParamField query="endAt" type="number">End time (Unix ms, optional).</ParamField>
+<ParamField query="currentPage" type="number">Page number (optional).</ParamField>
+<ParamField query="pageSize" type="number">Results per page (optional).</ParamField>
+
+---
+
+### `getRecentOrders()`
+
+Returns up to the last 1000 closed/filled orders from the past 24 hours.
+
+```typescript
+getRecentOrders(params?: { symbol?: string }): Promise<APISuccessResponse<FuturesOrder[]>>
+```
+
+<ParamField query="symbol" type="string">Optionally filter by symbol.</ParamField>
+
+---
+
+### `getOrderByOrderId(params)`
+
+Returns full details for a single order identified by its exchange-assigned order ID.
+
+```typescript
+getOrderByOrderId(params: { orderId: string }): Promise<APISuccessResponse<FuturesOrder>>
+```
+
+<ParamField path="orderId" type="string" required>Exchange order ID.</ParamField>
+
+<ResponseField name="id" type="string">Order ID.</ResponseField>
+<ResponseField name="symbol" type="string">Contract symbol.</ResponseField>
+<ResponseField name="type" type='"market" | "limit"'>Order type.</ResponseField>
+<ResponseField name="side" type='"buy" | "sell"'>Order side.</ResponseField>
+<ResponseField name="price" type="string">Order price.</ResponseField>
+<ResponseField name="size" type="number">Order size in lots.</ResponseField>
+<ResponseField name="status" type='"open" | "done"'>Order status.</ResponseField>
+<ResponseField name="filledSize" type="number">Number of lots filled.</ResponseField>
+<ResponseField name="marginMode" type='"ISOLATED" | "CROSS"'>Margin mode.</ResponseField>
+<ResponseField name="createdAt" type="number">Creation timestamp.</ResponseField>
+
+---
+
+### `getOrderByClientOrderId(params)`
+
+Returns full details for a single order using its client-assigned order ID.
+
+```typescript
+getOrderByClientOrderId(params: { clientOid: string }): Promise<APISuccessResponse<FuturesOrder>>
+```
+
+<ParamField query="clientOid" type="string" required>Client order ID.</ParamField>
+
+---
+
+## Fills (Trade History)
+
+### `getFills(params?)`
+
+Returns a paginated list of your historical trade fills. For low-latency recent fills, prefer `getRecentFills()`.
+
+```typescript
+getFills(params?: AccountFillsRequest): Promise<APISuccessResponse<FuturesFills>>
+```
+
+<ParamField query="orderId" type="string">Filter by order ID (optional).</ParamField>
+<ParamField query="symbol" type="string">Filter by symbol (optional).</ParamField>
+<ParamField query="side" type='"buy" | "sell"'>Filter by side (optional).</ParamField>
+<ParamField query="type" type='"limit" | "market" | "limit_stop" | "market_stop"'>Filter by order type (optional).</ParamField>
+<ParamField query="startAt" type="number">Start time (Unix ms, optional).</ParamField>
+<ParamField query="endAt" type="number">End time (Unix ms, optional).</ParamField>
+<ParamField query="currentPage" type="number">Page number (optional).</ParamField>
+<ParamField query="pageSize" type="number">Results per page (optional).</ParamField>
+<ParamField query="tradeTypes" type="string">Trade type filter string (optional).</ParamField>
+
+<ResponseField name="currentPage" type="number">Current page.</ResponseField>
+<ResponseField name="pageSize" type="number">Page size.</ResponseField>
+<ResponseField name="totalNum" type="number">Total fill records.</ResponseField>
+<ResponseField name="totalPage" type="number">Total pages.</ResponseField>
+<ResponseField name="items" type="FuturesFill[]">
+  <Expandable title="FuturesFill fields">
+    <ResponseField name="tradeId" type="string">Transaction ID.</ResponseField>
+    <ResponseField name="orderId" type="string">Related order ID.</ResponseField>
+    <ResponseField name="symbol" type="string">Contract symbol.</ResponseField>
+    <ResponseField name="side" type='"buy" | "sell"'>Fill side.</ResponseField>
+    <ResponseField name="price" type="string">Fill price.</ResponseField>
+    <ResponseField name="size" type="number">Fill quantity in lots.</ResponseField>
+    <ResponseField name="fee" type="string">Fee paid.</ResponseField>
+    <ResponseField name="feeCurrency" type="string">Fee currency.</ResponseField>
+    <ResponseField name="liquidity" type='"taker" | "maker"'>Liquidity role.</ResponseField>
+    <ResponseField name="tradeType" type="string">`trade`, `liquid`, `adl`, or `settlement`.</ResponseField>
+    <ResponseField name="tradeTime" type="number">Execution timestamp (nanoseconds).</ResponseField>
+    <ResponseField name="marginMode" type='"ISOLATED" | "CROSS"'>Margin mode at time of fill.</ResponseField>
+  </Expandable>
+</ResponseField>
+
+---
+
+### `getRecentFills()`
+
+Returns the last 1000 fills from the past 24 hours with low latency.
+
+```typescript
+getRecentFills(params?: { symbol?: string }): Promise<APISuccessResponse<FuturesFill[]>>
+```
+
+<ParamField query="symbol" type="string">Optionally filter by symbol.</ParamField>
+
+---
+
+## Fee Rate
+
+### `getTradingPairFee(params?)`
+
+Returns the actual taker and maker fee rates for your account on the specified futures trading pair.
+
+```typescript
+getTradingPairFee(params: { symbol: string }): Promise<
+  APISuccessResponse<{
+    symbol: string;
+    takerFeeRate: string;
+    makerFeeRate: string;
+  }>
+>
+```
+
+<ParamField query="symbol" type="string" required>Futures trading pair symbol.</ParamField>
+
+<ResponseField name="symbol" type="string">Trading pair.</ResponseField>
+<ResponseField name="takerFeeRate" type="string">Your taker fee rate as a decimal string, e.g. `"0.0006"`.</ResponseField>
+<ResponseField name="makerFeeRate" type="string">Your maker fee rate as a decimal string, e.g. `"0.0002"`.</ResponseField>
+
+```typescript
+const fee = await client.getTradingPairFee({ symbol: 'XBTUSDTM' });
+console.log('Taker fee:', fee.data.takerFeeRate); // "0.0006"
+console.log('Maker fee:', fee.data.makerFeeRate); // "0.0002"
+```
+
+<Tip>
+  Sub-account fee rates mirror the master account. The fee rate can vary based on your VIP tier and KCS holdings.
+</Tip>

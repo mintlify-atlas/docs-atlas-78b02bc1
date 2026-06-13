@@ -1,0 +1,404 @@
+---
+title: "FuturesClient: Futures Trading REST API"
+sidebarTitle: "FuturesClient"
+description: "Guide to FuturesClient — KuCoin's Node.js SDK class for perpetual and delivery futures: orders, positions, funding rates, margin, stop/SL-TP orders, and account management."
+---
+
+`FuturesClient` provides a fully-typed interface to KuCoin's Futures REST API. It handles every aspect of futures trading — from fetching contract specs and order book data to placing leveraged orders, managing positions, querying funding rates, and transferring funds in and out of the futures account. All requests are routed to the dedicated futures base URL (`api-futures.kucoin.com`), and private methods are automatically authenticated.
+
+<Note>
+  All futures REST requests are sent to `https://api-futures.kucoin.com`. The SDK handles the base URL selection automatically when you instantiate `FuturesClient` — you do not need to configure it manually.
+</Note>
+
+## Installation
+
+```bash
+npm install kucoin-api
+```
+
+## Initialization
+
+```typescript
+import { FuturesClient } from 'kucoin-api';
+
+const client = new FuturesClient({
+  apiKey: process.env.KUCOIN_API_KEY,
+  apiSecret: process.env.KUCOIN_API_SECRET,
+  apiPassphrase: process.env.KUCOIN_API_PASSPHRASE,
+});
+```
+
+<Tip>
+  Public endpoints (symbols, tickers, order books, klines) work without credentials. Create the client without options or omit the credentials for a public-only instance.
+</Tip>
+
+## Feature Overview
+
+<CardGroup cols={2}>
+  <Card title="Market Data" icon="chart-bar">
+    Fetch active contracts, tickers, full/partial order books, public trades, mark prices, premium index, interest rates, and 24 h transaction volume.
+  </Card>
+  <Card title="Order Management" icon="list-check">
+    Submit single orders, batch-place multiple contracts, place SL/TP orders, cancel by ID or client OID, and batch-cancel. Supports both market and limit types.
+  </Card>
+  <Card title="Position Management" icon="layer-group">
+    Query open and historical positions, change position/margin mode (isolated vs cross), deposit or withdraw isolated margin, and set risk-limit levels.
+  </Card>
+  <Card title="Funding Rates" icon="percent">
+    Get the current funding rate, historical funding rates over date ranges, and your private funding fee payment history for each contract.
+  </Card>
+  <Card title="Account & Balance" icon="scale-balanced">
+    Check XBT/USDT account balance, view transaction ledgers, list sub-account balances, query actual trading fees, and transfer funds to/from the futures account.
+  </Card>
+  <Card title="Stop & SL/TP Orders" icon="triangle-exclamation">
+    Submit stop orders with configurable trigger types, cancel all untriggered stop orders, and use the dedicated SL/TP order endpoint for bracket-style entries.
+  </Card>
+</CardGroup>
+
+## Understanding Contract Sizes
+
+Before trading, it is important to understand the contract multiplier. Each futures contract represents a fixed number of the underlying asset (the "multiplier"), not one whole coin.
+
+```typescript
+// Fetch the contract spec for XRPUSDTM
+const symbolInfo = await client.getSymbol({ symbol: 'XRPUSDTM' });
+const multiplier = symbolInfo.data.multiplier; // e.g. 10 (= 10 XRP per lot)
+
+// Calculate position size given funds and leverage
+const xrpPrice = 0.5;       // current price in USDT
+const leverage = 5;
+const fundsUSDT = 100;
+
+const costPerContract = xrpPrice * multiplier; // 0.5 * 10 = 5 USDT
+const size = (fundsUSDT * leverage) / costPerContract; // (100 * 5) / 5 = 100 lots
+console.log(`Size: ${size} lots`);
+```
+
+## Usage Examples
+
+### Market Data
+
+```typescript
+// All active contracts
+const contracts = await client.getSymbols();
+
+// Single contract details
+const contract = await client.getSymbol({ symbol: 'XBTUSDTM' });
+
+// Ticker — last price, best bid/ask
+const ticker = await client.getTicker({ symbol: 'XBTUSDTM' });
+
+// Full Level-2 order book snapshot
+const fullBook = await client.getFullOrderBookLevel2({ symbol: 'XBTUSDTM' });
+
+// Partial order book — top 20 or top 100 levels
+const partialBook = await client.getPartOrderBookLevel2Depth20({ symbol: 'XBTUSDTM' });
+
+// Klines — 60-minute candles for the last 24 hours
+const klines = await client.getKlines({
+  symbol: 'XBTUSDTM',
+  granularity: 60,
+  from: Date.now() - 24 * 60 * 60 * 1000,
+  to: Date.now(),
+});
+
+// Current mark price
+const mark = await client.getMarkPrice({ symbol: 'XBTUSDTM' });
+```
+
+### Funding Rates
+
+```typescript
+// Current funding rate for a contract
+const currentRate = await client.getFundingRate({ symbol: 'XBTUSDM' });
+
+// Historical public funding rates
+const history = await client.getFundingRates({
+  symbol: 'XBTUSDTM',
+  from: '1700310700000',
+  to: '1702310700000',
+});
+
+// Your private funding fee payments
+const myFees = await client.getFundingHistory({ symbol: 'ETHUSDTM' });
+```
+
+### Order Placement
+
+<CodeGroup>
+```typescript Market Entry (from source example)
+import { FuturesClient } from 'kucoin-api';
+
+const client = new FuturesClient({
+  apiKey: process.env.KUCOIN_API_KEY,
+  apiSecret: process.env.KUCOIN_API_SECRET,
+  apiPassphrase: process.env.KUCOIN_API_PASSPHRASE,
+});
+
+// Submit a futures buy order for 1 lot of XBTUSDTM with 2x leverage
+const orderRes = await client.submitOrder({
+  clientOid: client.generateNewOrderID(),
+  side: 'buy',
+  type: 'market',
+  symbol: 'XBTUSDTM',
+  size: 1,
+  leverage: 2,
+});
+console.log('orderRes', JSON.stringify(orderRes, null, 2));
+```
+
+```typescript Market Short
+// MARKET SHORT — 2 contracts of XBTUSDTM, 5x leverage
+const marketShort = await client.submitOrder({
+  clientOid: client.generateNewOrderID(),
+  side: 'sell',
+  size: 2,
+  symbol: 'XBTUSDTM',
+  type: 'market',
+  leverage: '5',
+  timeInForce: 'GTC',
+});
+```
+
+```typescript Limit Long
+// LIMIT LONG — buy 2 contracts at $40,300
+const limitLong = await client.submitOrder({
+  clientOid: client.generateNewOrderID(),
+  side: 'buy',
+  size: 2,
+  symbol: 'XBTUSDTM',
+  type: 'limit',
+  price: '40300.31',
+  leverage: '5',
+  timeInForce: 'GTC',
+});
+```
+
+```typescript Close Position
+// MARKET CLOSE — close entire position regardless of size
+const marketClose = await client.submitOrder({
+  clientOid: client.generateNewOrderID(),
+  closeOrder: true,
+  symbol: 'XBTUSDTM',
+  type: 'market',
+  side: 'sell',
+  size: 0,
+  timeInForce: 'GTC',
+});
+```
+
+```typescript Stop Loss
+// STOP LOSS for a LONG position — triggers on downward move
+const stopLossLong = await client.submitOrder({
+  clientOid: client.generateNewOrderID(),
+  closeOrder: true,
+  stop: 'down',
+  stopPrice: '40200.31',
+  stopPriceType: 'TP',
+  symbol: 'XBTUSDTM',
+  type: 'market',
+  timeInForce: 'GTC',
+});
+```
+
+```typescript SL/TP Bracket Order
+// Submit a dedicated SL/TP order (bracket entry)
+const sltpOrder = await client.submitSLTPOrder({
+  clientOid: client.generateNewOrderID(),
+  side: 'buy',
+  symbol: 'XBTUSDTM',
+  leverage: '3',
+  type: 'limit',
+  price: '42000',
+  size: 1,
+  triggerStopUpPrice: '50000',
+  triggerStopDownPrice: '38000',
+  stopPriceType: 'TP',
+});
+```
+</CodeGroup>
+
+### Batch Orders
+
+```typescript
+// Place multiple orders in a single request (up to 20)
+const orders = [
+  {
+    clientOid: '5c52e11203aa677f33e491',
+    side: 'buy',
+    symbol: 'ETHUSDTM',
+    type: 'limit',
+    price: '2150',
+    leverage: '1',
+    size: 2,
+  },
+  {
+    clientOid: 'je12019ka012ja013099',
+    side: 'buy',
+    symbol: 'XBTUSDTM',
+    type: 'limit',
+    price: '32150',
+    leverage: '1',
+    size: 2,
+  },
+];
+
+const batchResult = await client.submitMultipleOrders(orders);
+```
+
+### Order Management
+
+```typescript
+// Cancel by order ID or client OID
+await client.cancelOrderById({ orderId: 'your-order-id' });
+await client.cancelOrderByClientOid({ clientOid: 'your-client-oid' });
+
+// Cancel all orders for a symbol
+await client.cancelAllOrdersV3({ symbol: 'XBTUSDTM' });
+
+// Cancel all untriggered stop orders for a symbol
+await client.cancelAllStopOrders({ symbol: 'XBTUSDTM' });
+
+// Query open and closed orders
+const activeOrders  = await client.getOrders({ status: 'active' });
+const closedOrders  = await client.getOrders({ status: 'done' });
+
+// Recent fills
+const fills = await client.getFills({});
+const recentFills = await client.getRecentFills({});
+```
+
+### Position Management
+
+```typescript
+// Current open position for a symbol
+const position = await client.getPosition({ symbol: 'ETHUSDTM' });
+
+// All open positions (optionally filter by currency)
+const allPositions = await client.getPositions({ currency: 'USDT' });
+
+// Historical / closed positions
+const history = await client.getHistoryPositions({ symbol: 'ETHUSDTM' });
+
+// Switch margin mode (isolated <-> cross)
+await client.updateMarginMode({
+  symbol: 'XBTUSDTM',
+  marginMode: 'ISOLATED',
+});
+
+// Deposit additional margin to an isolated position
+await client.depositMargin({
+  symbol: 'XBTUSDTM',
+  bizNo: client.generateNewOrderID(),
+  margin: 100,
+});
+```
+
+### Account & Transfers
+
+```typescript
+// Futures account balance (XBT by default)
+const balance = await client.getBalance({ currency: 'USDT' });
+
+// Transaction history
+const txHistory = await client.getTransactions({
+  type: 'RealisedPNL',
+  maxCount: 10,
+  currency: 'USDT',
+});
+
+// Transfer USDT out of futures to main account
+await client.submitTransferOut({
+  amount: 50,
+  currency: 'USDT',
+  recAccountType: 'MAIN',
+});
+
+// Transfer into futures from main account
+await client.submitTransferIn({
+  amount: 50,
+  currency: 'USDT',
+  payAccountType: 'MAIN',
+});
+```
+
+## Key Methods Reference
+
+<Accordion title="Market Data (Public)">
+  | Method | Auth | Description |
+  |--------|------|-------------|
+  | `getSymbols()` | ❌ | All active futures contracts |
+  | `getSymbol()` | ❌ | Single contract details |
+  | `getTicker()` | ❌ | Last price, bid/ask for a symbol |
+  | `getTickers()` | ❌ | All tickers in one call |
+  | `getFullOrderBookLevel2()` | ❌ | Complete Level-2 snapshot |
+  | `getKlines()` | ❌ | Candlestick / OHLCV data |
+  | `getMarkPrice()` | ❌ | Current mark price |
+  | `getInterestRates()` | ❌ | Funding interest rate list |
+  | `getPremiumIndex()` | ❌ | Premium index values |
+  | `get24HourTransactionVolume()` | ❌ | 24 h total trading volume |
+</Accordion>
+
+<Accordion title="Order Management">
+  | Method | Auth | Description |
+  |--------|------|-------------|
+  | `submitOrder()` | ✅ | Place a single futures order |
+  | `submitMultipleOrders()` | ✅ | Batch-place futures orders |
+  | `submitSLTPOrder()` | ✅ | Bracket order with SL and TP |
+  | `cancelOrderById()` | ✅ | Cancel by order ID |
+  | `cancelOrderByClientOid()` | ✅ | Cancel by client order ID |
+  | `batchCancelOrders()` | ✅ | Cancel multiple orders at once |
+  | `cancelAllOrdersV3()` | ✅ | Cancel all orders (v3) |
+  | `cancelAllStopOrders()` | ✅ | Cancel all stop orders |
+  | `getOrders()` | ✅ | List active or completed orders |
+  | `getStopOrders()` | ✅ | List untriggered stop orders |
+</Accordion>
+
+<Accordion title="Position Management">
+  | Method | Auth | Description |
+  |--------|------|-------------|
+  | `getPosition()` | ✅ | Single symbol position |
+  | `getPositions()` | ✅ | All open positions |
+  | `getHistoryPositions()` | ✅ | Historical closed positions |
+  | `getMarginMode()` | ✅ | Current margin mode for symbol |
+  | `updateMarginMode()` | ✅ | Switch isolated/cross margin |
+  | `depositMargin()` | ✅ | Add margin to isolated position |
+  | `withdrawMargin()` | ✅ | Remove margin from position |
+  | `updateRiskLimitLevel()` | ✅ | Change risk limit tier |
+  | `getPositionMode()` | ✅ | One-way vs hedge mode |
+  | `updatePositionMode()` | ✅ | Switch position mode |
+</Accordion>
+
+<Accordion title="Funding Rates">
+  | Method | Auth | Description |
+  |--------|------|-------------|
+  | `getFundingRate()` | ✅ | Current rate for a symbol |
+  | `getFundingRates()` | ✅ | Historical public rates |
+  | `getFundingHistory()` | ✅ | Private funding fee payments |
+</Accordion>
+
+<Accordion title="Account & Transfers">
+  | Method | Auth | Description |
+  |--------|------|-------------|
+  | `getBalance()` | ✅ | Futures account balance |
+  | `getTransactions()` | ✅ | Account ledger entries |
+  | `getSubBalances()` | ✅ | Sub-account futures balances |
+  | `getTradingPairFee()` | ✅ | Actual trading fee for a symbol |
+  | `submitTransferOut()` | ✅ | Transfer out of futures |
+  | `submitTransferIn()` | ✅ | Transfer into futures |
+  | `getTransfers()` | ✅ | Transfer history |
+</Accordion>
+
+## Related Pages
+
+<CardGroup cols={2}>
+  <Card title="SpotClient" href="/rest/spot-client">
+    Spot and margin trading, HF orders, deposits, withdrawals, and earn products.
+  </Card>
+  <Card title="UnifiedAPIClient" href="/rest/unified-client">
+    KuCoin PRO unified account — trade spot and futures from a single client.
+  </Card>
+  <Card title="BrokerClient" href="/rest/broker-client">
+    Broker sub-account creation, API key management, and rebate downloads.
+  </Card>
+</CardGroup>

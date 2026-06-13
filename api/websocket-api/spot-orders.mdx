@@ -1,0 +1,523 @@
+---
+title: "WebsocketAPIClient Spot Order Methods Reference"
+sidebarTitle: "Spot Orders"
+description: "Submit, modify, and cancel spot and margin orders via KuCoin's low-latency WebSocket API using the WebsocketAPIClient in the kucoin-api SDK."
+---
+
+The `WebsocketAPIClient` wraps KuCoin's WebSocket API for order management, giving you REST-like method calls that are transmitted over a persistent WebSocket connection instead of HTTP. This dramatically reduces round-trip latency compared to traditional REST endpoints, making it ideal for high-frequency spot and margin order workflows. All methods return typed Promises and handle connection management, authentication, and reconnection automatically.
+
+## Initialization
+
+Instantiate the client with your API credentials. The underlying WebSocket connection is established on first use.
+
+```typescript
+import { WebsocketAPIClient } from 'kucoin-api';
+
+const client = new WebsocketAPIClient({
+  apiKey: 'your-api-key',
+  apiSecret: 'your-api-secret',
+  apiPassphrase: 'your-api-passphrase',
+
+  // Optional: disable built-in console event listeners if you want
+  // to attach your own via client.getWSClient().on(...)
+  // attachEventListeners: false,
+});
+```
+
+<Note>
+  To connect to the testnet, pass `testnet: true` in the constructor options rather than using a custom `wsKey`.
+</Note>
+
+The `attachEventListeners` option (default `true`) automatically logs connection lifecycle events — `open`, `reconnect`, `reconnected`, `authenticated`, and `exception` — to the console. Disable it and call `client.getWSClient().on(...)` to attach your own handlers.
+
+---
+
+## The `wsKey` Parameter
+
+Every method accepts an optional `wsKey` parameter of type `WSAPIWsKey`. This lets you specify which underlying WebSocket connection should carry the request. Valid values are:
+
+- `WS_KEY_MAP.wsApiSpotV1` — default for all spot and margin methods
+- `WS_KEY_MAP.wsApiFuturesV1` — default for futures methods
+
+You only need to supply a `wsKey` if you want to route a request over an alternative supported connection (for example, a secondary domain). Omit it in normal usage.
+
+```typescript
+import { WS_KEY_MAP } from 'kucoin-api';
+
+// Explicit wsKey (usually not required)
+const response = await client.submitNewSpotOrder(params, WS_KEY_MAP.wsApiSpotV1);
+```
+
+---
+
+## Spot Order Methods
+
+### `submitNewSpotOrder`
+
+Submit a new High-Frequency (HF) spot limit or market order.
+
+```typescript
+submitNewSpotOrder(
+  params: SubmitHFOrderRequest,
+  wsKey?: WSAPIWsKey,
+): Promise<WSAPIResponse<WSAPIOrderResponse>>
+```
+
+<Accordion title="SubmitHFOrderRequest parameters">
+  <ParamField body="type" type="'limit' | 'market'" required>
+    Order type. `'limit'` requires `price`; `'market'` requires either `size` or `funds`.
+  </ParamField>
+  <ParamField body="symbol" type="string" required>
+    Trading pair, e.g. `'BTC-USDT'`.
+  </ParamField>
+  <ParamField body="side" type="'buy' | 'sell'" required>
+    Order side.
+  </ParamField>
+  <ParamField body="clientOid" type="string">
+    Unique client-generated order ID (UUID recommended). Used for deduplication.
+  </ParamField>
+  <ParamField body="price" type="string">
+    Required for limit orders. Order price as a string.
+  </ParamField>
+  <ParamField body="size" type="string">
+    Order quantity in base currency. Required for limit orders; optional for market orders if `funds` is provided.
+  </ParamField>
+  <ParamField body="funds" type="string">
+    Quote currency amount to spend (market buy) or receive (market sell). Used instead of `size` for market orders.
+  </ParamField>
+  <ParamField body="timeInForce" type="'GTC' | 'GTT' | 'IOC' | 'FOK'">
+    Time-in-force policy. Defaults to `'GTC'` (Good Till Cancelled).
+  </ParamField>
+  <ParamField body="cancelAfter" type="number">
+    Seconds until the order is cancelled (requires `timeInForce: 'GTT'`).
+  </ParamField>
+  <ParamField body="postOnly" type="boolean">
+    If `true`, the order will only be added to the order book, never matched immediately.
+  </ParamField>
+  <ParamField body="hidden" type="boolean">
+    If `true`, the order is not visible in the order book.
+  </ParamField>
+  <ParamField body="iceberg" type="boolean">
+    If `true`, only `visibleSize` of the order is shown in the order book.
+  </ParamField>
+  <ParamField body="visibleSize" type="string">
+    Maximum visible quantity for iceberg orders.
+  </ParamField>
+  <ParamField body="stp" type="'DC' | 'CO' | 'CN' | 'CB'">
+    Self-Trade Prevention strategy.
+  </ParamField>
+  <ParamField body="tags" type="string">
+    Order tag (max 20 characters).
+  </ParamField>
+  <ParamField body="remark" type="string">
+    Order remark (max 20 characters).
+  </ParamField>
+  <ParamField body="clientTimestamp" type="number">
+    Client-side timestamp (milliseconds). Required when `iceberg` is specified.
+  </ParamField>
+  <ParamField body="allowMaxTimeWindow" type="number">
+    Maximum milliseconds the order is valid after `clientTimestamp`. Orders received after `clientTimestamp + allowMaxTimeWindow` are rejected.
+  </ParamField>
+</Accordion>
+
+<Accordion title="WSAPIOrderResponse fields">
+  <ResponseField name="orderId" type="string">
+    Server-assigned order ID.
+  </ResponseField>
+  <ResponseField name="clientOid" type="string">
+    The client order ID provided in the request.
+  </ResponseField>
+</Accordion>
+
+<CodeGroup>
+```typescript TypeScript
+import { WebsocketAPIClient } from 'kucoin-api';
+
+const client = new WebsocketAPIClient({
+  apiKey: 'your-api-key',
+  apiSecret: 'your-api-secret',
+  apiPassphrase: 'your-api-passphrase',
+});
+
+// Submit a limit buy order
+const response = await client.submitNewSpotOrder({
+  side: 'buy',
+  symbol: 'BTC-USDT',
+  type: 'limit',
+  price: '20000',
+  size: '0.0001',
+});
+
+console.log('Order ID:', response.data.orderId);
+console.log('Client OID:', response.data.clientOid);
+```
+
+```javascript JavaScript (CommonJS)
+const { WebsocketAPIClient } = require('kucoin-api');
+
+const client = new WebsocketAPIClient({
+  apiKey: 'your-api-key',
+  apiSecret: 'your-api-secret',
+  apiPassphrase: 'your-api-passphrase',
+});
+
+client.submitNewSpotOrder({
+  side: 'buy',
+  symbol: 'BTC-USDT',
+  type: 'limit',
+  price: '20000',
+  size: '0.0001',
+})
+  .then((response) => {
+    console.log(response);
+  })
+  .catch((error) => {
+    console.error(error);
+  });
+```
+</CodeGroup>
+
+---
+
+### `submitSyncSpotOrder`
+
+Submit a spot order and receive full fill details in the response (synchronous mode). Unlike `submitNewSpotOrder`, this waits for matching to complete and returns order status, fill size, remaining size, and match time.
+
+```typescript
+submitSyncSpotOrder(
+  params: SubmitHFOrderRequest,
+  wsKey?: WSAPIWsKey,
+): Promise<WSAPIResponse<SubmitHFOrderSyncResponse>>
+```
+
+<Accordion title="SubmitHFOrderSyncResponse fields">
+  <ResponseField name="orderId" type="string">
+    Server-assigned order ID.
+  </ResponseField>
+  <ResponseField name="clientOid" type="string">
+    Client order ID.
+  </ResponseField>
+  <ResponseField name="orderTime" type="number">
+    Time the order was placed (milliseconds).
+  </ResponseField>
+  <ResponseField name="originSize" type="string">
+    Original order quantity.
+  </ResponseField>
+  <ResponseField name="dealSize" type="string">
+    Filled quantity.
+  </ResponseField>
+  <ResponseField name="remainSize" type="string">
+    Remaining unfilled quantity.
+  </ResponseField>
+  <ResponseField name="canceledSize" type="string">
+    Cumulative cancelled quantity.
+  </ResponseField>
+  <ResponseField name="status" type="string">
+    `'open'` — order is active; `'done'` — order is completed.
+  </ResponseField>
+  <ResponseField name="matchTime" type="number">
+    Time of last match (milliseconds).
+  </ResponseField>
+</Accordion>
+
+```typescript
+const syncResponse = await client.submitSyncSpotOrder({
+  side: 'buy',
+  symbol: 'BTC-USDT',
+  type: 'limit',
+  price: '20000',
+  size: '0.01',
+});
+
+console.log('Status:', syncResponse.data.status);
+console.log('Filled:', syncResponse.data.dealSize);
+```
+
+---
+
+### `modifySpotOrder`
+
+Modify the price or size of an existing open spot order. Either `orderId` or `clientOid` must be provided.
+
+```typescript
+modifySpotOrder(
+  params: ModifyHFOrderRequest,
+  wsKey?: WSAPIWsKey,
+): Promise<WSAPIResponse<{ newOrderId: string; clientOid: string }>>
+```
+
+<Accordion title="ModifyHFOrderRequest parameters">
+  <ParamField body="symbol" type="string" required>
+    Trading pair of the order to modify, e.g. `'BTC-USDT'`.
+  </ParamField>
+  <ParamField body="orderId" type="string">
+    Server order ID of the order to modify. Either `orderId` or `clientOid` is required.
+  </ParamField>
+  <ParamField body="clientOid" type="string">
+    Client order ID of the order to modify.
+  </ParamField>
+  <ParamField body="newPrice" type="string">
+    New limit price for the order.
+  </ParamField>
+  <ParamField body="newSize" type="string">
+    New quantity for the order.
+  </ParamField>
+</Accordion>
+
+```typescript
+const modifyResponse = await client.modifySpotOrder({
+  symbol: 'BTC-USDT',
+  orderId: '68cc3476693c1c00072ef1d9',
+  newPrice: '19500',
+});
+
+console.log('New order ID:', modifyResponse.data.newOrderId);
+```
+
+---
+
+### `cancelSpotOrder`
+
+Cancel an open spot order by order ID or client order ID.
+
+```typescript
+cancelSpotOrder(
+  params: WSAPICancelOrderRequest,
+  wsKey?: WSAPIWsKey,
+): Promise<WSAPIResponse<WSAPIOrderResponse>>
+```
+
+<Accordion title="WSAPICancelOrderRequest parameters">
+  <ParamField body="symbol" type="string" required>
+    Trading pair of the order to cancel, e.g. `'BTC-USDT'`.
+  </ParamField>
+  <ParamField body="orderId" type="string">
+    Server order ID. Provide either `orderId` or `clientOid`.
+  </ParamField>
+  <ParamField body="clientOid" type="string">
+    Client order ID. Provide either `orderId` or `clientOid`.
+  </ParamField>
+</Accordion>
+
+```typescript
+const cancelResponse = await client.cancelSpotOrder({
+  symbol: 'BTC-USDT',
+  orderId: '68cc34c6693c1c0007301929',
+});
+
+console.log('Cancelled order ID:', cancelResponse.data.orderId);
+```
+
+---
+
+### `cancelSyncSpotOrder`
+
+Cancel a spot order and receive full order status details in the response (synchronous mode).
+
+```typescript
+cancelSyncSpotOrder(
+  params: WSAPICancelOrderRequest,
+  wsKey?: WSAPIWsKey,
+): Promise<WSAPIResponse<SyncCancelHFOrderResponse>>
+```
+
+<Accordion title="SyncCancelHFOrderResponse fields">
+  <ResponseField name="orderId" type="string">
+    Server order ID.
+  </ResponseField>
+  <ResponseField name="clientOid" type="string">
+    Client order ID.
+  </ResponseField>
+  <ResponseField name="originSize" type="string">
+    Original order quantity.
+  </ResponseField>
+  <ResponseField name="dealSize" type="string">
+    Filled quantity at time of cancellation.
+  </ResponseField>
+  <ResponseField name="remainSize" type="string">
+    Remaining unfilled quantity.
+  </ResponseField>
+  <ResponseField name="canceledSize" type="string">
+    Cumulative cancelled quantity.
+  </ResponseField>
+  <ResponseField name="status" type="string">
+    `'open'` or `'done'`.
+  </ResponseField>
+</Accordion>
+
+```typescript
+const syncCancel = await client.cancelSyncSpotOrder({
+  symbol: 'BTC-USDT',
+  orderId: '68cc3530b9870a0007670294',
+});
+
+console.log('Remaining size:', syncCancel.data.remainSize);
+console.log('Deal size:', syncCancel.data.dealSize);
+```
+
+---
+
+## Margin Order Methods
+
+### `submitMarginOrder`
+
+Submit a new High-Frequency margin order (cross or isolated margin).
+
+```typescript
+submitMarginOrder(
+  params: SubmitHFMarginOrderRequest,
+  wsKey?: WSAPIWsKey,
+): Promise<WSAPIResponse<MarginSubmitOrderV3Response>>
+```
+
+<Accordion title="SubmitHFMarginOrderRequest parameters">
+  <ParamField body="clientOid" type="string" required>
+    Unique client-generated order ID.
+  </ParamField>
+  <ParamField body="side" type="'buy' | 'sell'" required>
+    Order side.
+  </ParamField>
+  <ParamField body="symbol" type="string" required>
+    Trading pair, e.g. `'BTC-USDT'`.
+  </ParamField>
+  <ParamField body="type" type="'limit' | 'market'">
+    Order type. Defaults to `'limit'`.
+  </ParamField>
+  <ParamField body="isIsolated" type="boolean">
+    `false` for cross margin (default), `true` for isolated margin.
+  </ParamField>
+  <ParamField body="autoBorrow" type="boolean">
+    If `true`, automatically borrows funds if the account balance is insufficient.
+  </ParamField>
+  <ParamField body="autoRepay" type="boolean">
+    If `true`, automatically repays the loan when the order is filled.
+  </ParamField>
+  <ParamField body="price" type="string">
+    Required for limit orders.
+  </ParamField>
+  <ParamField body="size" type="string">
+    Order quantity in base currency.
+  </ParamField>
+  <ParamField body="funds" type="string">
+    Quote currency amount (used instead of `size` for market orders).
+  </ParamField>
+  <ParamField body="timeInForce" type="'GTC' | 'GTT' | 'IOC' | 'FOK'">
+    Time-in-force policy.
+  </ParamField>
+  <ParamField body="stp" type="'CN' | 'CO' | 'CB' | 'DC'">
+    Self-Trade Prevention strategy.
+  </ParamField>
+</Accordion>
+
+<Accordion title="MarginSubmitOrderV3Response fields">
+  <ResponseField name="orderId" type="string">
+    Server-assigned order ID.
+  </ResponseField>
+  <ResponseField name="clientOid" type="string">
+    Client order ID.
+  </ResponseField>
+  <ResponseField name="borrowSize" type="string">
+    Amount borrowed to fill the order (if `autoBorrow` was enabled).
+  </ResponseField>
+  <ResponseField name="loanApplyId" type="string">
+    Loan application ID for the auto-borrow operation.
+  </ResponseField>
+</Accordion>
+
+```typescript
+const marginOrder = await client.submitMarginOrder({
+  clientOid: 'margin-' + Date.now(),
+  side: 'buy',
+  symbol: 'BTC-USDT',
+  type: 'limit',
+  price: '19000',
+  size: '0.0001',
+  isIsolated: false,   // cross margin
+  autoBorrow: true,
+  autoRepay: true,
+});
+
+console.log('Margin order ID:', marginOrder.data.orderId);
+console.log('Borrowed:', marginOrder.data.borrowSize);
+```
+
+---
+
+### `cancelMarginOrder`
+
+Cancel an open margin order by order ID or client order ID.
+
+```typescript
+cancelMarginOrder(
+  params: WSAPICancelOrderRequest,
+  wsKey?: WSAPIWsKey,
+): Promise<WSAPIResponse<WSAPIOrderResponse>>
+```
+
+Accepts the same `WSAPICancelOrderRequest` shape as `cancelSpotOrder` — provide `symbol` plus either `orderId` or `clientOid`.
+
+```typescript
+const cancelMargin = await client.cancelMarginOrder({
+  symbol: 'BTC-USDT',
+  orderId: 'your-margin-order-id',
+});
+
+console.log('Cancelled:', cancelMargin.data.orderId);
+```
+
+---
+
+## Common Response Envelope
+
+All methods return a `WSAPIResponse<T>` wrapper:
+
+<Accordion title="WSAPIResponse fields">
+  <ResponseField name="id" type="string">
+    Auto-generated request correlation ID.
+  </ResponseField>
+  <ResponseField name="op" type="string">
+    The WS API operation that was executed (e.g. `'spot.order'`).
+  </ResponseField>
+  <ResponseField name="code" type="string">
+    `'200000'` on success; an error code string on failure.
+  </ResponseField>
+  <ResponseField name="msg" type="string">
+    Human-readable error message (only present on failure).
+  </ResponseField>
+  <ResponseField name="data" type="T">
+    The method-specific response payload.
+  </ResponseField>
+  <ResponseField name="inTime" type="number">
+    Gateway request receipt time (milliseconds).
+  </ResponseField>
+  <ResponseField name="outTime" type="number">
+    Gateway response dispatch time (milliseconds).
+  </ResponseField>
+  <ResponseField name="rateLimit" type="object">
+    Optional rate-limit metadata: `{ limit, reset, remaining }`.
+  </ResponseField>
+  <ResponseField name="wsKey" type="string">
+    The WebSocket key used for this request.
+  </ResponseField>
+  <ResponseField name="isWSAPIResponse" type="boolean">
+    Always `true` for WS API responses, used internally to differentiate from streaming updates.
+  </ResponseField>
+</Accordion>
+
+<Tip>
+  Use the `inTime` and `outTime` fields to measure gateway latency for your orders. The difference `outTime - inTime` reflects the time the KuCoin gateway spent processing your request.
+</Tip>
+
+---
+
+## Method Summary
+
+| Method | WS Operation | Request Type | Response Data |
+|---|---|---|---|
+| `submitNewSpotOrder` | `spot.order` | `SubmitHFOrderRequest` | `WSAPIOrderResponse` |
+| `submitSyncSpotOrder` | `spot.sync_order` | `SubmitHFOrderRequest` | `SubmitHFOrderSyncResponse` |
+| `modifySpotOrder` | `spot.modify` | `ModifyHFOrderRequest` | `{ newOrderId, clientOid }` |
+| `cancelSpotOrder` | `spot.cancel` | `WSAPICancelOrderRequest` | `WSAPIOrderResponse` |
+| `cancelSyncSpotOrder` | `spot.sync_cancel` | `WSAPICancelOrderRequest` | `SyncCancelHFOrderResponse` |
+| `submitMarginOrder` | `margin.order` | `SubmitHFMarginOrderRequest` | `MarginSubmitOrderV3Response` |
+| `cancelMarginOrder` | `margin.cancel` | `WSAPICancelOrderRequest` | `WSAPIOrderResponse` |

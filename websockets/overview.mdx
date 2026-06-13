@@ -1,0 +1,171 @@
+---
+title: "WebSocket Streaming with the KuCoin API SDK"
+sidebarTitle: "Overview"
+description: "Event-driven real-time streaming for KuCoin market data and private account events using WebsocketClient, covering V1 and V2 Pro endpoint families."
+---
+
+The `WebsocketClient` is the primary interface for receiving real-time data from KuCoin over WebSocket. It manages connections, authentication, heartbeats, and resubscription automatically — so your application only needs to subscribe to topics and handle incoming events. Two generations of KuCoin WebSocket endpoints are supported: the original **V1** APIs and the newer **V2 / Pro** endpoints, each with distinct WS keys that route connections to the correct server.
+
+## WebSocket Key Map
+
+Every subscription call requires a `wsKey` that identifies which connection to use. The full key map is defined in `WS_KEY_MAP`:
+
+| WsKey | Description |
+|---|---|
+| `spotPublicV1` | Public spot market data (V1) |
+| `spotPrivateV1` | Private spot & margin account events (V1) |
+| `futuresPublicV1` | Public futures market data (V1) |
+| `futuresPrivateV1` | Private futures account & position events (V1) |
+| `spotPublicProV2` | Public spot market data — KuCoin Pro (V2) |
+| `futuresPublicProV2` | Public futures market data — KuCoin Pro (V2) |
+| `privateProV2` | Unified private channel for spot + futures (V2) |
+
+<Note>
+  The `WS_KEY_MAP` object is exported from `kucoin-api` and can be used directly in your code instead of hardcoding strings: `import { WS_KEY_MAP } from 'kucoin-api'`.
+</Note>
+
+## V1 vs V2 (Pro) Endpoints
+
+KuCoin maintains two generations of WebSocket APIs. Both are fully supported by this SDK.
+
+<Tabs>
+  <Tab title="V1 (Original)">
+    The V1 endpoints use dynamic connection URLs fetched via a REST API call before connecting. They are the current stable generation and cover all spot, margin, and futures topics. Each market (spot vs futures) and visibility (public vs private) has its own dedicated connection, identified by one of the four V1 `WsKey` values.
+
+    - Public spot: `spotPublicV1`
+    - Private spot: `spotPrivateV1`
+    - Public futures: `futuresPublicV1`
+    - Private futures: `futuresPrivateV1`
+  </Tab>
+  <Tab title="V2 / Pro">
+    The V2 (Pro) endpoints are KuCoin's next-generation WebSocket infrastructure. Public spot and futures streams each have a dedicated Pro connection, while **all private streams share a single `privateProV2` connection** regardless of market type. The V2 subscribe format uses an `action`/`channel` message structure with a `payload` object for additional parameters such as `tradeType` and `symbol`.
+
+    - Public spot: `spotPublicProV2`
+    - Public futures: `futuresPublicProV2`
+    - Unified private: `privateProV2`
+  </Tab>
+</Tabs>
+
+## Events Emitted
+
+The `WebsocketClient` is an `EventEmitter`. Register handlers with `.on(event, handler)` before subscribing to topics.
+
+| Event | When it fires |
+|---|---|
+| `open` | A WebSocket connection is established |
+| `update` | A data message arrives (market data or account event) |
+| `reconnect` | An unexpected disconnection was detected; reconnect starting |
+| `reconnected` | Connection has been successfully re-established |
+| `close` | Connection was closed |
+| `response` | A reply to a subscribe/unsubscribe/authenticate request |
+| `exception` | An error was received or message parsing failed |
+
+```typescript
+import { WebsocketClient } from 'kucoin-api';
+
+const client = new WebsocketClient();
+
+client.on('open', (data) => {
+  console.log('open: ', data?.wsKey);
+});
+
+client.on('update', (data) => {
+  console.info('data received: ', JSON.stringify(data));
+});
+
+client.on('reconnect', (data) => {
+  console.log('reconnect: ', data);
+});
+
+client.on('reconnected', (data) => {
+  console.log('reconnected: ', data);
+});
+
+client.on('close', (data) => {
+  console.error('close: ', data);
+});
+
+client.on('response', (data) => {
+  console.info('response: ', data);
+});
+
+client.on('exception', (data) => {
+  console.error('exception: ', {
+    msg: data.msg,
+    errno: data.errno,
+    code: data.code,
+    syscall: data.syscall,
+    hostname: data.hostname,
+  });
+});
+```
+
+## Configuration Options
+
+Pass a `WSClientConfigurableOptions` object as the first argument to `new WebsocketClient(options)`.
+
+| Option | Type | Description |
+|---|---|---|
+| `apiKey` | `string` | Your KuCoin API key (required for private streams) |
+| `apiSecret` | `string` | Your KuCoin API secret (required for private streams) |
+| `apiPassphrase` | `string` | The passphrase you set when creating the API key |
+| `apiRegion` | `'global' \| 'eu' \| 'au'` | Target API region (default: `global`) |
+| `pingInterval` | `number` | Milliseconds between heartbeat pings |
+| `pongTimeout` | `number` | Milliseconds to wait for a pong before declaring the connection dead |
+| `reconnectTimeout` | `number` | Milliseconds to wait before attempting reconnection |
+| `reauthWSAPIOnReconnect` | `boolean` | Re-authenticate the WS API connection after reconnect |
+| `wsUrl` | `string` | Override the connection URL (advanced use) |
+| `customSignMessageFn` | `function` | Custom HMAC signing function, e.g. using Node's `crypto.createHmac` |
+
+```typescript
+import { WebsocketClient } from 'kucoin-api';
+
+const client = new WebsocketClient({
+  apiKey: 'your_api_key',
+  apiSecret: 'your_api_secret',
+  apiPassphrase: 'your_passphrase',
+  pingInterval: 20000,
+  pongTimeout: 10000,
+  reconnectTimeout: 5000,
+});
+```
+
+## Auto-Reconnect and Resubscribe
+
+The `WebsocketClient` handles network interruptions transparently:
+
+<Steps>
+  <Step title="Disconnection detected">
+    When a connection drops unexpectedly, the client emits a `reconnect` event with the affected `wsKey`.
+  </Step>
+  <Step title="Automatic reconnection">
+    After `reconnectTimeout` milliseconds the client re-establishes the WebSocket connection, fetching a fresh connection token from the REST API if required (V1).
+  </Step>
+  <Step title="Re-authentication">
+    For private connections, authentication is automatically repeated as part of the connection handshake.
+  </Step>
+  <Step title="Topic resubscription">
+    All previously subscribed topics are re-sent automatically. Your application does not need to re-register subscriptions after a reconnect.
+  </Step>
+  <Step title="Reconnected event">
+    Once all topics are active again, the client emits `reconnected`. Your `update` handler will resume receiving events.
+  </Step>
+</Steps>
+
+<Tip>
+  You never need to manually resubscribe after a reconnect. The SDK maintains an internal topic cache and replays all subscriptions on every reconnect.
+</Tip>
+
+## Explore Specific Topics
+
+<CardGroup cols={3}>
+  <Card title="Public Streams" icon="chart-line" href="/websockets/public-streams">
+    Subscribe to live ticker, order book, trade, kline, and snapshot data without credentials.
+  </Card>
+  <Card title="Private Streams" icon="lock" href="/websockets/private-streams">
+    Receive real-time order updates, balance changes, and position events for your account.
+  </Card>
+  <Card title="WebSocket API" icon="bolt" href="/websockets/websocket-api">
+    Submit and cancel orders over WebSocket for the lowest possible round-trip latency.
+  </Card>
+</CardGroup>

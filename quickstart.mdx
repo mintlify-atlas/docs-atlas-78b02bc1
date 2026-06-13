@@ -1,47 +1,254 @@
 ---
-title: "Quickstart"
-description: "Begin with a guide on the fastest path to a successful outcome"
+title: "Get Started with kucoin-api in 5 Minutes"
+sidebarTitle: "Quickstart"
+description: "Install kucoin-api, make your first public REST call, authenticate with API keys, and subscribe to a live WebSocket ticker stream."
 ---
 
-Describe how someone begins using your product. What is the first thing they need to do? Are there any prerequisites?
+This guide walks you through everything required to go from a blank project to a running integration with KuCoin's REST and WebSocket APIs. You will install the package, import the clients, fetch public market data without credentials, and then make an authenticated private call — all in a few dozen lines of code.
 
-A quickstart should take someone from zero to using your product. They'll get a quick win and a sense of what they can accomplish.
+<Note>
+  Always store your API credentials in environment variables. Never hardcode `apiKey`, `apiSecret`, or `apiPassphrase` directly in source files that may be committed to version control.
+</Note>
 
 ## Prerequisites
 
-Before you begin, you must have:
-
-- Requirement one (for example, Node.js 18+, a free account, an API key)
-- Requirement two (for example, a compatible device, a compatible browser, a compatible operating system)
-
-## Get started
+- **Node.js 18 or later** (the SDK uses the Web Crypto API for signing, which is built into Node 18+).
+- A KuCoin account. Create API keys at [kucoin.com/account/api](https://www.kucoin.com/account/api).
+- (Optional) A `.env` file or shell environment with `API_KEY`, `API_SECRET`, and `API_PASSPHRASE` set.
 
 <Steps>
-  <Step title="Install">
-    Describe how to install your product or sign up.
 
-    ```bash
-    npm install your-package
-    ```
-  </Step>
-  <Step title="Configure">
-    Describe any setup or configuration needed before first use.
+### Install the package
 
-    ```bash
-    your-cli init
-    ```
-  </Step>
-  <Step title="Run it">
-    Show the first thing a user does to see it working.
+<CodeGroup>
+```bash npm
+npm install kucoin-api
+```
 
-    ```bash
-    your-cli start
+```bash yarn
+yarn add kucoin-api
+```
+
+```bash pnpm
+pnpm add kucoin-api
+```
+</CodeGroup>
+
+### Import the SDK
+
+The package ships both ESM and CJS builds. Use whichever import style matches your project:
+
+<Tabs>
+  <Tab title="ESM (TypeScript / import)">
+    ```typescript
+    import { SpotClient, WebsocketClient } from 'kucoin-api';
     ```
-  </Step>
-</Steps>
+  </Tab>
+  <Tab title="CJS (require)">
+    ```javascript
+    const { SpotClient, WebsocketClient } = require('kucoin-api');
+    ```
+  </Tab>
+</Tabs>
+
+### Make a public REST call
+
+Public endpoints do not require API credentials. Instantiate `SpotClient` with no arguments and call any market data method:
+
+```typescript
+import { SpotClient } from 'kucoin-api';
+
+async function start() {
+  const client = new SpotClient();
+
+  try {
+    // Fetch all symbols
+    const symbols = await client.getSymbols();
+    console.log('symbols:', JSON.stringify(symbols, null, 2));
+
+    // Fetch ticker for a specific symbol
+    const ticker = await client.getTicker({ symbol: 'BTC-USDT' });
+    console.log('ticker:', JSON.stringify(ticker, null, 2));
+
+    // Fetch daily klines
+    const klines = await client.getKlines({
+      symbol: 'BTC-USDT',
+      type: '1day',
+    });
+    console.log(klines);
+  } catch (e) {
+    console.error('Req error: ', e);
+  }
+}
+
+start();
+```
 
 <Tip>
-  Give people a way to get help. This could be a link to a support page, a chat with a customer support agent, or a forum for your product.
-
-  Example: Need help? Reach out to us at [support@yourcompany.com](mailto:support@yourcompany.com).
+  `getSymbols()`, `getTicker()`, `getTickers()`, `getKlines()`, and all order-book methods are public and work without API credentials.
 </Tip>
+
+### Authenticate and make a private call
+
+Provide your API credentials via environment variables and pass them to the `SpotClient` constructor. Once authenticated, you can call private endpoints like `getBalances()`:
+
+```typescript
+import { SpotClient } from 'kucoin-api';
+
+async function start() {
+  const client = new SpotClient({
+    apiKey: process.env.API_KEY,
+    apiSecret: process.env.API_SECRET,
+    apiPassphrase: process.env.API_PASSPHRASE,
+  });
+
+  try {
+    // Fetch all account balances
+    const balances = await client.getBalances();
+    console.log('balances:', JSON.stringify(balances, null, 2));
+  } catch (e) {
+    console.error('Req error: ', e);
+  }
+}
+
+start();
+```
+
+### Place a spot order
+
+Use `submitHFOrder()` for high-frequency spot trading. The `generateNewOrderID()` helper produces a unique client order ID:
+
+```typescript
+import { SpotClient } from 'kucoin-api';
+
+async function start() {
+  const client = new SpotClient({
+    apiKey: process.env.API_KEY,
+    apiSecret: process.env.API_SECRET,
+    apiPassphrase: process.env.API_PASSPHRASE,
+  });
+
+  try {
+    const spotBuyResult = await client.submitHFOrder({
+      clientOid: client.generateNewOrderID(),
+      side: 'buy',
+      type: 'market',
+      symbol: 'BTC-USDT',
+      size: '0.00001',
+    });
+    console.log('spotBuy ', JSON.stringify(spotBuyResult, null, 2));
+
+    const spotSellResult = await client.submitHFOrder({
+      clientOid: client.generateNewOrderID(),
+      side: 'sell',
+      type: 'market',
+      symbol: 'BTC-USDT',
+      size: '0.00001',
+    });
+    console.log('spotSellResult ', JSON.stringify(spotSellResult, null, 2));
+  } catch (e) {
+    console.error('Req error: ', e);
+  }
+}
+
+start();
+```
+
+### Subscribe to a WebSocket ticker
+
+The `WebsocketClient` manages connections, heartbeats, and reconnections automatically. Subscribe to a topic with a WsKey string that identifies the connection type:
+
+```typescript
+import { WebsocketClient } from 'kucoin-api';
+
+const client = new WebsocketClient();
+
+client.on('open', (data) => {
+  console.log('open: ', data?.wsKey);
+});
+
+// All market data arrives here
+client.on('update', (data) => {
+  console.info('data received: ', JSON.stringify(data));
+});
+
+client.on('reconnect', (data) => {
+  console.log('reconnect: ', data);
+});
+
+client.on('reconnected', (data) => {
+  console.log('reconnected: ', data?.wsKey);
+});
+
+client.on('close', (data) => {
+  console.error('close: ', data);
+});
+
+client.on('response', (data) => {
+  console.info('response: ', data);
+});
+
+client.on('exception', (data) => {
+  console.error('exception: ', data);
+});
+
+// Subscribe to BTC-USDT and ETH-USDT tickers on the spot V1 connection
+client.subscribe('/market/ticker:BTC-USDT,ETH-USDT', 'spotPublicV1');
+```
+
+<Note>
+  Each unique `wsKey` string (such as `'spotPublicV1'`, `'spotPrivateV1'`, `'futuresPublicV1'`) maps to a distinct WebSocket connection. The client opens and tracks connections automatically as you subscribe.
+</Note>
+
+</Steps>
+
+## Complete Working Example
+
+The following combines a public call, private balance fetch, and a WebSocket subscription in a single script:
+
+```typescript
+import { SpotClient, WebsocketClient } from 'kucoin-api';
+
+async function main() {
+  // --- REST: public ---
+  const publicClient = new SpotClient();
+  const ticker = await publicClient.getTicker({ symbol: 'BTC-USDT' });
+  console.log('BTC-USDT ticker:', ticker);
+
+  // --- REST: private ---
+  const privateClient = new SpotClient({
+    apiKey: process.env.API_KEY,
+    apiSecret: process.env.API_SECRET,
+    apiPassphrase: process.env.API_PASSPHRASE,
+  });
+
+  const balances = await privateClient.getBalances();
+  console.log('Account balances:', JSON.stringify(balances, null, 2));
+
+  // --- WebSocket: public ticker stream ---
+  const wsClient = new WebsocketClient();
+
+  wsClient.on('update', (data) => {
+    console.log('WS update:', JSON.stringify(data));
+  });
+
+  wsClient.on('exception', (data) => {
+    console.error('WS exception:', data);
+  });
+
+  wsClient.subscribe('/market/ticker:BTC-USDT', 'spotPublicV1');
+}
+
+main().catch(console.error);
+```
+
+## What's Next
+
+<CardGroup cols={2}>
+  <Card title="Authentication" icon="key" href="/authentication">
+    Deep-dive into API key options, access tokens, custom signing, and regional configuration.
+  </Card>
+  <Card title="KuCoin API Docs" icon="book" href="https://www.kucoin.com/docs-new/introduction">
+    Official KuCoin REST API reference for all endpoint parameters and response schemas.
+  </Card>
+</CardGroup>

@@ -1,0 +1,852 @@
+---
+title: "UnifiedAPIClient: Unified Trading Account Reference"
+sidebarTitle: "Overview"
+description: "Complete method reference for the UnifiedAPIClient, KuCoin's PRO account SDK covering spot, futures, margin trading, positions, funding, and sub-accounts."
+---
+
+The `UnifiedAPIClient` provides access to KuCoin's **Unified Trading Account (UTA)** — also called the PRO account — through a single, cohesive REST client. Instead of managing separate spot, futures, and margin clients, the UTA exposes one set of endpoints that works across all asset classes. Market data is public; account, trading, position, funding, and sub-account endpoints require API credentials.
+
+The `UnifiedAPIClient` extends the SDK's `BaseRestClient`, inheriting automatic request signing, rate-limit handling, error normalisation, and retry logic. Methods that require authentication call `getPrivate` or `postPrivate` internally; public market data methods use `get`.
+
+## Initialization
+
+```typescript
+import { UnifiedAPIClient } from 'kucoin-api';
+
+const client = new UnifiedAPIClient({
+  apiKey: process.env.KUCOIN_API_KEY || 'your-api-key',
+  apiSecret: process.env.KUCOIN_API_SECRET || 'your-api-secret',
+  apiPassphrase: process.env.KUCOIN_API_PASSPHRASE || 'your-api-passphrase',
+});
+```
+
+You can omit credentials for public market data endpoints; they are required for any private (authenticated) calls.
+
+---
+
+## Account Methods
+
+<Accordion title="getAccount()">
+  Retrieve the balance and asset details for the Unified Trading Account.
+
+  ```typescript
+  getAccount(): Promise<APISuccessResponse<GetClassicAccountResponseUTA>>
+  ```
+
+  **Endpoint:** `GET api/ua/v1/unified/account/balance` — Private
+
+  ```typescript
+  const account = await client.getAccount();
+  console.log(account.data);
+  ```
+</Accordion>
+
+<Accordion title="getAccountOverview()">
+  Get a high-level overview of the Unified Trading Account, including aggregated equity, margin, and unrealised PnL.
+
+  ```typescript
+  getAccountOverview(): Promise<APISuccessResponse<GetAccountOverviewResponseUTA>>
+  ```
+
+  **Endpoint:** `GET api/ua/v1/unified/account/overview` — Private
+
+  ```typescript
+  const overview = await client.getAccountOverview();
+  console.log(overview.data);
+  ```
+</Accordion>
+
+<Accordion title="getAccountMode()">
+  Query the current account mode and list of unified/classic sub-accounts.
+
+  ```typescript
+  getAccountMode(): Promise<APISuccessResponse<GetAccountModeResponseUTA>>
+  ```
+
+  **Endpoint:** `GET api/ua/v1/account/mode` — Private
+
+  ```typescript
+  const mode = await client.getAccountMode();
+  console.log(mode.data);
+  ```
+</Accordion>
+
+<Accordion title="setAccountMode(params)">
+  Set the account mode to UTA (Unified Trading Account).
+
+  ```typescript
+  setAccountMode(
+    params: SetAccountModeRequestUTA,
+  ): Promise<APISuccessResponse<null>>
+  ```
+
+  **Endpoint:** `POST api/ua/v1/account/mode` — Private
+
+  ```typescript
+  await client.setAccountMode({ /* mode params */ });
+  ```
+</Accordion>
+
+<Accordion title="getClassicAccount(params)">
+  Get balances for a Classic Account type: `FUNDING`, `SPOT`, `FUTURES`, `CROSS`, or `ISOLATED`.
+
+  ```typescript
+  getClassicAccount(
+    params: GetClassicAccountRequestUTA,
+  ): Promise<APISuccessResponse<GetClassicAccountResponseUTA>>
+  ```
+
+  **Endpoint:** `GET api/ua/v1/account/balance` — Private
+
+  ```typescript
+  // Spot balance
+  const spot = await client.getClassicAccount({ accountType: 'SPOT' });
+
+  // Futures balance filtered by currency
+  const futures = await client.getClassicAccount({
+    accountType: 'FUTURES',
+    currency: 'USDT,XBT',
+  });
+  ```
+</Accordion>
+
+---
+
+## Market Data Methods
+
+All market data endpoints are **public**. No credentials are required to call them.
+
+<Accordion title="getSymbols(params)">
+  Retrieve the list of available trading instruments for a given trade type.
+
+  ```typescript
+  getSymbols(
+    params: GetSymbolRequestUTA,
+  ): Promise<APISuccessResponse<GetSymbolResponseUTA>>
+  ```
+
+  **Endpoint:** `GET api/ua/v1/market/instrument` — Public
+
+  <ParamField body="tradeType" type="string" required>
+    One of `'SPOT'` or `'FUTURES'`.
+  </ParamField>
+  <ParamField body="symbol" type="string">
+    Optional symbol filter, e.g. `'BTC-USDT'`.
+  </ParamField>
+
+  ```typescript
+  const spotSymbols = await client.getSymbols({ tradeType: 'SPOT' });
+  const futuresSymbols = await client.getSymbols({ tradeType: 'FUTURES' });
+
+  // Single symbol lookup
+  const btc = await client.getSymbols({ tradeType: 'SPOT', symbol: 'BTC-USDT' });
+  ```
+</Accordion>
+
+<Accordion title="getTickers(params)">
+  Get 24-hour market ticker data (last price, volume, bid/ask) for a trade type.
+
+  ```typescript
+  getTickers(
+    params: GetTickerRequestUTA,
+  ): Promise<APISuccessResponse<GetTickerResponseUTA>>
+  ```
+
+  **Endpoint:** `GET api/ua/v1/market/ticker` — Public
+
+  ```typescript
+  const spotTickers = await client.getTickers({ tradeType: 'SPOT' });
+  const futuresTicker = await client.getTickers({
+    tradeType: 'FUTURES',
+    symbol: 'XBTUSDTM',
+  });
+  ```
+</Accordion>
+
+<Accordion title="getKlines(params)">
+  Get OHLCV candlestick data for a symbol.
+
+  ```typescript
+  getKlines(
+    params: GetKlinesRequestUTA,
+  ): Promise<APISuccessResponse<GetKlinesResponseUTA>>
+  ```
+
+  **Endpoint:** `GET api/ua/v1/market/kline` — Public
+
+  ```typescript
+  const klines = await client.getKlines({
+    tradeType: 'SPOT',
+    symbol: 'BTC-USDT',
+    interval: '1hour',
+    startAt: Date.now() - 24 * 60 * 60 * 1000,
+    endAt: Date.now(),
+  });
+  ```
+</Accordion>
+
+<Accordion title="getOrderBook(params)">
+  Get aggregated order book depth for a symbol.
+
+  ```typescript
+  getOrderBook(
+    params: GetOrderBookRequestUTA,
+  ): Promise<APISuccessResponse<GetOrderBookResponseUTA>>
+  ```
+
+  **Endpoint:** `GET api/ua/v1/market/orderbook` — Public
+
+  ```typescript
+  const book = await client.getOrderBook({
+    tradeType: 'SPOT',
+    symbol: 'BTC-USDT',
+    limit: '20', // '20' | '50' | '100' | 'FULL'
+  });
+  ```
+</Accordion>
+
+<Accordion title="getTradeHistory(params, accountMode?)">
+  Get trade execution history for the authenticated account.
+
+  ```typescript
+  getTradeHistory(
+    params: GetTradeHistoryRequestUTA,
+    accountMode?: 'classic' | 'unified',
+  ): Promise<APISuccessResponse<GetTradeHistoryResponseUTA>>
+  ```
+
+  **Endpoint:** `GET api/ua/v1/{accountMode}/order/execution` — Private
+
+  ```typescript
+  const trades = await client.getTradeHistory(
+    {
+      tradeType: 'SPOT',
+      symbol: 'BTC-USDT',
+      startAt: Date.now() - 24 * 60 * 60 * 1000,
+      endAt: Date.now(),
+      pageSize: 50,
+    },
+    'unified',
+  );
+  ```
+</Accordion>
+
+---
+
+## Trading Methods
+
+<Accordion title="placeOrder(params, accountMode?)">
+  Place a single order for spot, margin, or futures. The `accountMode` parameter (default `'unified'`) determines both the endpoint path and how `tradeType` is transmitted.
+
+  - **Unified mode** (`'unified'`): `tradeType` is sent in the JSON request body.
+  - **Classic mode** (`'classic'`): `tradeType` is appended as a query parameter.
+
+  ```typescript
+  placeOrder(
+    params: PlaceOrderRequestUTA,
+    accountMode?: 'classic' | 'unified',
+  ): Promise<APISuccessResponse<PlaceOrderResponseUTA>>
+  ```
+
+  **Endpoint:** `POST api/ua/v1/{accountMode}/order/place` — Private
+
+  <CodeGroup>
+  ```typescript Unified Spot Limit Order
+  const order = await client.placeOrder(
+    {
+      tradeType: 'SPOT',
+      clientOid: 'spot-' + Date.now(),
+      symbol: 'BTC-USDT',
+      side: 'BUY',
+      orderType: 'LIMIT',
+      size: '0.001',
+      sizeUnit: 'BASECCY',
+      price: '40000',
+      timeInForce: 'GTC',
+    },
+    'unified',
+  );
+  console.log('Order ID:', order.data);
+  ```
+
+  ```typescript Unified Futures Limit Order
+  const futuresOrder = await client.placeOrder(
+    {
+      tradeType: 'FUTURES',
+      clientOid: 'futures-' + Date.now(),
+      symbol: 'XBTUSDTM',
+      side: 'BUY',
+      orderType: 'LIMIT',
+      size: '1',
+      sizeUnit: 'UNIT',
+      price: '95000',
+      timeInForce: 'GTC',
+      reduceOnly: false,
+    },
+    'unified',
+  );
+  ```
+
+  ```typescript Classic Mode Spot Order
+  const classicOrder = await client.placeOrder(
+    {
+      tradeType: 'SPOT',
+      clientOid: 'classic-' + Date.now(),
+      symbol: 'BTC-USDT',
+      side: 'BUY',
+      orderType: 'LIMIT',
+      size: '0.001',
+      sizeUnit: 'BASECCY',
+      price: '40000',
+      timeInForce: 'GTC',
+    },
+    'classic',
+  );
+  ```
+  </CodeGroup>
+</Accordion>
+
+<Accordion title="batchPlaceOrder(params, accountMode?)">
+  Place multiple orders in a single request (default `accountMode: 'classic'`). Maximum batch size is determined by the exchange.
+
+  ```typescript
+  batchPlaceOrder(
+    params: BatchPlaceOrderRequestUTA,
+    accountMode?: 'classic' | 'unified',
+  ): Promise<APISuccessResponse<BatchPlaceOrderResponseUTA>>
+  ```
+
+  **Endpoint:** `POST api/ua/v1/{accountMode}/order/place-batch` — Private
+
+  ```typescript
+  const batch = await client.batchPlaceOrder(
+    {
+      tradeType: 'SPOT',
+      orderList: [
+        {
+          clientOid: 'batch-1',
+          symbol: 'BTC-USDT',
+          side: 'BUY',
+          orderType: 'LIMIT',
+          size: '0.001',
+          sizeUnit: 'BASECCY',
+          price: '39000',
+          timeInForce: 'GTC',
+        },
+        {
+          clientOid: 'batch-2',
+          symbol: 'BTC-USDT',
+          side: 'BUY',
+          orderType: 'LIMIT',
+          size: '0.001',
+          sizeUnit: 'BASECCY',
+          price: '38500',
+          timeInForce: 'GTC',
+        },
+      ],
+    },
+    'classic',
+  );
+  ```
+</Accordion>
+
+<Accordion title="cancelOrder(params, accountMode?)">
+  Cancel a single order by order ID or client order ID.
+
+  ```typescript
+  cancelOrder(
+    params: CancelOrderRequestUTA,
+    accountMode?: 'classic' | 'unified',
+  ): Promise<APISuccessResponse<CancelOrderResponseUTA>>
+  ```
+
+  **Endpoint:** `POST api/ua/v1/{accountMode}/order/cancel` — Private
+
+  ```typescript
+  // Cancel by orderId
+  await client.cancelOrder(
+    { tradeType: 'FUTURES', symbol: 'XBTUSDTM', orderId: 'order-id' },
+    'unified',
+  );
+
+  // Cancel by clientOid
+  await client.cancelOrder(
+    { tradeType: 'SPOT', symbol: 'BTC-USDT', clientOid: 'my-client-oid' },
+    'unified',
+  );
+  ```
+</Accordion>
+
+<Accordion title="batchCancelOrders(params, accountMode?)">
+  Cancel up to 20 orders in a single request.
+
+  ```typescript
+  batchCancelOrders(
+    params: BatchCancelOrdersRequestUTA,
+    accountMode?: 'classic' | 'unified',
+  ): Promise<APISuccessResponse<BatchCancelOrdersResponseUTA>>
+  ```
+
+  **Endpoint:** `POST api/ua/v1/{accountMode}/order/cancel-batch` — Private
+
+  ```typescript
+  await client.batchCancelOrders(
+    {
+      tradeType: 'FUTURES',
+      cancelOrderList: [
+        { symbol: 'XBTUSDTM', orderId: 'id1' },
+        { symbol: 'XBTUSDTM', clientOid: 'oid2' },
+      ],
+    },
+    'unified',
+  );
+  ```
+</Accordion>
+
+<Accordion title="batchCancelOrdersBySymbol(params)">
+  Cancel all open orders for one or more symbols in Unified account mode. Supports SPOT, FUTURES, and MARGIN (Spot-Margin).
+
+  ```typescript
+  batchCancelOrdersBySymbol(
+    params: BatchCancelOrdersBySymbolRequestUTA,
+  ): Promise<APISuccessResponse<BatchCancelOrdersBySymbolResponseUTA>>
+  ```
+
+  **Endpoint:** `POST api/ua/v1/unified/order/cancel-all` — Private (UTA only)
+
+  ```typescript
+  await client.batchCancelOrdersBySymbol({
+    tradeType: 'FUTURES',
+    symbol: 'XBTUSDTM',
+  });
+  ```
+</Accordion>
+
+<Accordion title="getOrderDetails(params, accountMode?)">
+  Retrieve details for a single order.
+
+  ```typescript
+  getOrderDetails(
+    params: GetOrderDetailsRequestUTA,
+    accountMode?: 'classic' | 'unified',
+  ): Promise<APISuccessResponse<OrderDetailsUTA>>
+  ```
+
+  **Endpoint:** `GET api/ua/v1/{accountMode}/order/detail` — Private
+
+  ```typescript
+  const details = await client.getOrderDetails(
+    { tradeType: 'SPOT', symbol: 'BTC-USDT', orderId: 'order-id-here' },
+    'unified',
+  );
+  ```
+</Accordion>
+
+<Accordion title="getOrderHistory(params, accountMode?)">
+  Get historical (completed or cancelled) orders with optional filters.
+
+  ```typescript
+  getOrderHistory(
+    params: GetOrderHistoryRequestUTA,
+    accountMode?: 'classic' | 'unified',
+  ): Promise<APISuccessResponse<GetOrderHistoryResponseUTA>>
+  ```
+
+  **Endpoint:** `GET api/ua/v1/{accountMode}/order/history` — Private
+
+  ```typescript
+  const history = await client.getOrderHistory(
+    {
+      tradeType: 'FUTURES',
+      symbol: 'XBTUSDTM',
+      startAt: Date.now() - 24 * 60 * 60 * 1000,
+      endAt: Date.now(),
+      pageSize: 100,
+    },
+    'unified',
+  );
+  ```
+</Accordion>
+
+<Accordion title="getOpenOrderList(params, accountMode?)">
+  List all currently open orders, optionally filtered by symbol or trade type.
+
+  ```typescript
+  getOpenOrderList(
+    params: GetOpenOrderListRequestUTA,
+    accountMode?: 'classic' | 'unified',
+  ): Promise<APISuccessResponse<GetOpenOrderListResponseUTA>>
+  ```
+
+  **Endpoint:** `GET api/ua/v1/{accountMode}/order/open-list` — Private
+
+  ```typescript
+  const openOrders = await client.getOpenOrderList(
+    { tradeType: 'SPOT', symbol: 'BTC-USDT', pageSize: 50 },
+    'unified',
+  );
+  ```
+</Accordion>
+
+<Accordion title="getTrades(params)">
+  Get the latest 100 public trades for a symbol (no authentication required).
+
+  ```typescript
+  getTrades(
+    params: GetTradesRequestUTA,
+  ): Promise<APISuccessResponse<GetTradesResponseUTA>>
+  ```
+
+  **Endpoint:** `GET api/ua/v1/market/trade` — Public
+
+  ```typescript
+  const trades = await client.getTrades({ tradeType: 'SPOT', symbol: 'BTC-USDT' });
+  ```
+</Accordion>
+
+---
+
+## Position Methods
+
+<Accordion title="getPositionList(params?)">
+  Get all open futures positions for the Unified account, optionally filtered by symbol.
+
+  ```typescript
+  getPositionList(
+    params?: GetPositionListRequestUTA,
+  ): Promise<APISuccessResponse<PositionUTA[]>>
+  ```
+
+  **Endpoint:** `GET api/ua/v1/unified/position/open-list` — Private
+
+  ```typescript
+  // All open positions
+  const positions = await client.getPositionList();
+
+  // Filter by symbol, with pagination
+  const btcPositions = await client.getPositionList({
+    symbol: 'XBTUSDTM',
+    pageNumber: 1,
+    pageSize: 50,
+  });
+  ```
+</Accordion>
+
+<Accordion title="getPositionsHistory(params?)">
+  Query closed position history. Data is retained for up to 3 months; each query is limited to a 7-day time range.
+
+  ```typescript
+  getPositionsHistory(
+    params?: GetPositionsHistoryRequestUTA,
+  ): Promise<APISuccessResponse<GetPositionsHistoryResponseUTA>>
+  ```
+
+  **Endpoint:** `GET api/ua/v1/position/history` — Private
+
+  ```typescript
+  const history = await client.getPositionsHistory({
+    symbol: 'XBTUSDTM',
+    startAt: Date.now() - 7 * 24 * 60 * 60 * 1000,
+    endAt: Date.now(),
+    pageSize: 50,
+  });
+  ```
+</Accordion>
+
+<Accordion title="modifyLeverage(params)">
+  Modify the leverage for a specified futures symbol in the Unified account.
+
+  ```typescript
+  modifyLeverage(
+    params: ModifyLeverageRequestUTA,
+  ): Promise<APISuccessResponse<null>>
+  ```
+
+  **Endpoint:** `POST api/ua/v1/unified/account/modify-leverage` — Private
+
+  ```typescript
+  await client.modifyLeverage({ symbol: 'XBTUSDTM', leverage: '5' });
+  ```
+</Accordion>
+
+<Accordion title="getLeverage(params)">
+  Query the current leverage for MARGIN (by currency) or FUTURES (by symbol).
+
+  ```typescript
+  getLeverage(
+    params: GetLeverageRequestUTA,
+  ): Promise<APISuccessResponse<GetLeverageItemUTA[]>>
+  ```
+
+  **Endpoint:** `GET api/ua/v1/unified/account/leverage` — Private
+
+  ```typescript
+  // Futures leverage
+  const futuresLev = await client.getLeverage({
+    tradeType: 'FUTURES',
+    marginMode: 'CROSS',
+    symbol: 'XBTUSDTM',
+  });
+
+  // Cross margin leverage for a currency
+  const marginLev = await client.getLeverage({
+    tradeType: 'MARGIN',
+    marginMode: 'CROSS',
+    currency: 'BTC',
+  });
+  ```
+</Accordion>
+
+<Accordion title="getAccountPositionTiers(params, accountMode?)">
+  Retrieve the risk limit / position tier information for a futures contract. Currently supports Classic account, isolated margin only.
+
+  ```typescript
+  getAccountPositionTiers(
+    params: GetAccountPositionTiersRequestUTA,
+    accountMode?: 'classic' | 'unified',
+  ): Promise<APISuccessResponse<PositionTierUTA[]>>
+  ```
+
+  **Endpoint:** `GET api/ua/v1/{accountMode}/position/tiers` — Private
+
+  ```typescript
+  const tiers = await client.getAccountPositionTiers(
+    { symbol: 'XBTUSDTM', tradeType: 'FUTURES', marginMode: 'ISOLATED' },
+    'classic',
+  );
+  ```
+</Accordion>
+
+---
+
+## Funding Methods
+
+<Accordion title="getDepositAddress(params)">
+  Get the deposit address for a currency. If both `currency` and `chain` are provided, the address is created if it does not yet exist.
+
+  ```typescript
+  getDepositAddress(
+    params: GetDepositAddressRequestUTA,
+  ): Promise<APISuccessResponse<DepositAddressUTA[]>>
+  ```
+
+  **Endpoint:** `GET api/ua/v1/asset/deposit/address` — Private
+
+  ```typescript
+  const addresses = await client.getDepositAddress({ currency: 'BTC' });
+  const btcAddress = await client.getDepositAddress({ currency: 'BTC', chain: 'BTC' });
+  ```
+</Accordion>
+
+<Accordion title="submitWithdraw(params)">
+  Initiate a withdrawal for the specified currency.
+
+  ```typescript
+  submitWithdraw(
+    params: SubmitWithdrawRequestUTA,
+  ): Promise<APISuccessResponse<SubmitWithdrawResponseUTA>>
+  ```
+
+  **Endpoint:** `POST api/ua/v1/withdrawal` — Private
+
+  ```typescript
+  const withdrawal = await client.submitWithdraw({
+    currency: 'USDT',
+    address: '0xYourWalletAddress',
+    amount: '100',
+    chain: 'ERC20',
+  });
+  ```
+</Accordion>
+
+<Accordion title="cancelWithdrawal(params?)">
+  Cancel a withdrawal that is still in `PROCESSING` status.
+
+  ```typescript
+  cancelWithdrawal(params?: {
+    withdrawalId?: string;
+  }): Promise<APISuccessResponse<string | null>>
+  ```
+
+  **Endpoint:** `DELETE api/ua/v1/withdrawal` — Private
+
+  ```typescript
+  await client.cancelWithdrawal({ withdrawalId: 'your-withdrawal-id' });
+  ```
+</Accordion>
+
+<Accordion title="getTransferQuotas(params)">
+  Get the transferable balance for a specified account type.
+
+  ```typescript
+  getTransferQuotas(
+    params: GetTransferQuotasRequestUTA,
+  ): Promise<APISuccessResponse<GetTransferQuotasResponseUTA>>
+  ```
+
+  **Endpoint:** `GET api/ua/v1/account/transfer-quota` — Private
+
+  ```typescript
+  const quotas = await client.getTransferQuotas({ accountType: 'SPOT' });
+  ```
+</Accordion>
+
+<Accordion title="flexTransfer(params)">
+  Transfer funds between master and sub-accounts, or between account types (FUNDING, SPOT, FUTURES, CROSS, ISOLATED, UNIFIED).
+
+  ```typescript
+  flexTransfer(
+    params: FlexTransferRequestUTA,
+  ): Promise<APISuccessResponse<FlexTransferResponseUTA>>
+  ```
+
+  **Endpoint:** `POST api/ua/v1/account/transfer` — Private
+
+  ```typescript
+  const transfer = await client.flexTransfer({
+    fromAccountType: 'SPOT',
+    toAccountType: 'FUTURES',
+    currency: 'USDT',
+    amount: '500',
+  });
+  ```
+</Accordion>
+
+---
+
+## Sub-Account Methods
+
+<Accordion title="addSubAccount(params)">
+  Create a new sub-account under the master account.
+
+  ```typescript
+  addSubAccount(
+    params: AddSubAccountRequestUTA,
+  ): Promise<APISuccessResponse<AddSubAccountResponseUTA>>
+  ```
+
+  **Endpoint:** `POST api/ua/v1/user/sub/create-sub-account` — Private
+
+  ```typescript
+  const subAccount = await client.addSubAccount({
+    subName: 'my-sub-account',
+    password: 'securePassword123',
+    remarks: 'trading sub-account',
+  });
+  ```
+</Accordion>
+
+<Accordion title="addSubAccountApi(params)">
+  Create an API key for an existing sub-account.
+
+  ```typescript
+  addSubAccountApi(
+    params: AddSubAccountApiRequestUTA,
+  ): Promise<APISuccessResponse<AddSubAccountApiResponseUTA>>
+  ```
+
+  **Endpoint:** `POST api/ua/v1/user/create-sub-api-key` — Private
+
+  ```typescript
+  const subApi = await client.addSubAccountApi({
+    subName: 'my-sub-account',
+    passphrase: 'apiPassphrase',
+    remark: 'trading key',
+    permission: 'General,Trade',
+  });
+  ```
+</Accordion>
+
+<Accordion title="getSubAccount(params?)">
+  Retrieve sub-account balance information.
+
+  ```typescript
+  getSubAccount(
+    params?: GetSubAccountRequestUTA,
+  ): Promise<APISuccessResponse<GetSubAccountResponseUTA>>
+  ```
+
+  **Endpoint:** `GET api/ua/v1/sub-account/balance` — Private
+
+  ```typescript
+  // All sub-accounts
+  const subAccounts = await client.getSubAccount();
+
+  // Specific sub-account
+  const specific = await client.getSubAccount({ subUserId: 'sub-user-id' });
+  ```
+</Accordion>
+
+---
+
+## Full Code Examples
+
+<CodeGroup>
+```typescript Place a Unified Spot Order
+import { UnifiedAPIClient } from 'kucoin-api';
+
+const client = new UnifiedAPIClient({
+  apiKey: process.env.KUCOIN_API_KEY || 'your-api-key',
+  apiSecret: process.env.KUCOIN_API_SECRET || 'your-api-secret',
+  apiPassphrase: process.env.KUCOIN_API_PASSPHRASE || 'your-api-passphrase',
+});
+
+client.placeOrder(
+  {
+    tradeType: 'SPOT',
+    clientOid: 'order-' + Date.now(),
+    symbol: 'BTC-USDT',
+    side: 'BUY',
+    orderType: 'LIMIT',
+    size: '0.001',
+    sizeUnit: 'BASECCY',
+    price: '40000',
+    timeInForce: 'GTC',
+  },
+  'unified',
+)
+  .then((response) => {
+    console.log(response);
+  })
+  .catch((error) => {
+    console.error(error);
+  });
+```
+
+```typescript Get Account Balance
+import { UnifiedAPIClient } from 'kucoin-api';
+
+const client = new UnifiedAPIClient({
+  apiKey: process.env.KUCOIN_API_KEY || 'your-api-key',
+  apiSecret: process.env.KUCOIN_API_SECRET || 'your-api-secret',
+  apiPassphrase: process.env.KUCOIN_API_PASSPHRASE || 'your-api-passphrase',
+});
+
+client.getAccount()
+  .then((response) => {
+    console.log(response);
+  })
+  .catch((error) => {
+    console.error(error);
+  });
+```
+
+```typescript Get Symbols (Public)
+import { UnifiedAPIClient } from 'kucoin-api';
+
+// No credentials required for public market data
+const client = new UnifiedAPIClient({});
+
+client.getSymbols({ tradeType: 'SPOT' })
+  .then((response) => {
+    console.log(response);
+  })
+  .catch((error) => {
+    console.error(error);
+  });
+```
+</CodeGroup>
+
+<Note>
+  The `accountMode` parameter accepted by order methods (`'unified'` or `'classic'`) defaults to `'unified'` for most calls. Use `'classic'` when operating a Classic account, where `tradeType` must be sent as a query parameter rather than in the request body.
+</Note>

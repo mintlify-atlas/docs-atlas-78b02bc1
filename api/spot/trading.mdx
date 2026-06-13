@@ -1,0 +1,735 @@
+---
+title: "SpotClient Trading: Orders, HF Orders & OCO"
+sidebarTitle: "Trading"
+description: "Place, cancel, and query HF orders, standard spot orders, stop orders, and OCO orders on KuCoin's spot markets using the SpotClient SDK."
+---
+
+The `SpotClient` trading methods cover four order systems on KuCoin's spot exchange: **High-Frequency (HF) Orders** (the recommended, low-latency path), **Standard Orders** (the legacy REST interface), **Stop Orders** (trigger-based orders), and **OCO Orders** (One-Cancels-the-Other). All trading endpoints require authentication. For best performance and the lowest latency, use the HF endpoints — they operate on a dedicated matching engine and support synchronous result delivery.
+
+<Note>
+  Standard order endpoints (`submitOrder`, `cancelOrderById`, etc.) are deprecated. Prefer the equivalent HF order endpoints for all new development.
+</Note>
+
+---
+
+## HF Orders
+
+HF orders are processed on KuCoin's high-frequency matching engine. Methods that end in `Sync` block until order matching completes and return the final order state synchronously.
+
+<Accordion title="submitHFOrder(params)">
+  Places a limit or market HF order. Returns immediately with an `orderId` and optional `clientOid`; matching happens asynchronously.
+
+  **Endpoint:** `POST api/v1/hf/orders` — 🔒 Auth required
+
+  ```typescript
+  submitHFOrder(params: SubmitHFOrderRequest): Promise<APISuccessResponse<{ orderId: string; clientOid: string }>>
+  ```
+
+  <ParamField body="type" type="string" required>
+    Order type: `"limit"` or `"market"`.
+  </ParamField>
+  <ParamField body="symbol" type="string" required>
+    Trading pair, e.g. `"BTC-USDT"`.
+  </ParamField>
+  <ParamField body="side" type="string" required>
+    `"buy"` or `"sell"`.
+  </ParamField>
+  <ParamField body="clientOid" type="string">
+    Client-assigned order ID (UUID recommended). Auto-generated if omitted.
+  </ParamField>
+  <ParamField body="price" type="string">
+    Order price (required for limit orders).
+  </ParamField>
+  <ParamField body="size" type="string">
+    Order quantity in base currency (required for limit orders and market sell orders).
+  </ParamField>
+  <ParamField body="funds" type="string">
+    Order funds in quote currency (for market buy orders if `size` is omitted).
+  </ParamField>
+  <ParamField body="timeInForce" type="string">
+    `"GTC"` (default), `"GTT"`, `"IOC"`, or `"FOK"`. Limit orders only.
+  </ParamField>
+  <ParamField body="cancelAfter" type="number">
+    Seconds until auto-cancel (only valid with `timeInForce: "GTT"`).
+  </ParamField>
+  <ParamField body="postOnly" type="boolean">
+    If `true`, the order is rejected if it would immediately match (maker-only).
+  </ParamField>
+  <ParamField body="hidden" type="boolean">
+    Hidden order — not shown in the order book.
+  </ParamField>
+  <ParamField body="iceberg" type="boolean">
+    Iceberg order — only `visibleSize` is displayed in the book.
+  </ParamField>
+  <ParamField body="visibleSize" type="string">
+    Visible portion for iceberg orders.
+  </ParamField>
+  <ParamField body="stp" type="string">
+    Self-trade prevention: `"DC"`, `"CO"`, `"CN"`, or `"CB"`.
+  </ParamField>
+  <ParamField body="remark" type="string">
+    Order note (max 100 characters).
+  </ParamField>
+  <ParamField body="tags" type="string">
+    Custom tags (max 20 characters).
+  </ParamField>
+  <ParamField body="allowMaxTimeWindow" type="number">
+    Order fails if `clientTimestamp + allowMaxTimeWindow` is less than server time (milliseconds).
+  </ParamField>
+  <ParamField body="clientTimestamp" type="number">
+    Client-side timestamp matching `KC-API-TIMESTAMP`. Required when `iceberg` is set.
+  </ParamField>
+
+  <CodeGroup>
+  ```typescript TypeScript
+  import { SpotClient } from 'kucoin-api';
+
+  const client = new SpotClient({
+    apiKey: 'apiKeyHere',
+    apiSecret: 'apiSecretHere',
+    apiPassphrase: 'apiPassPhraseHere',
+  });
+
+  const order = await client.submitHFOrder({
+    type: 'limit',
+    symbol: 'BTC-USDT',
+    side: 'buy',
+    price: '60000',
+    size: '0.001',
+    timeInForce: 'GTC',
+  });
+
+  console.log('Order ID:', order.data.orderId);
+  ```
+
+  ```javascript JavaScript (CommonJS)
+  const { SpotClient } = require('kucoin-api');
+
+  const client = new SpotClient({
+    apiKey: 'apiKeyHere',
+    apiSecret: 'apiSecretHere',
+    apiPassphrase: 'apiPassPhraseHere',
+  });
+
+  client.submitHFOrder({
+    type: 'limit',
+    symbol: 'BTC-USDT',
+    side: 'buy',
+    price: '60000',
+    size: '0.001',
+  })
+    .then((response) => {
+      console.log(response);
+    })
+    .catch((error) => {
+      console.error(error);
+    });
+  ```
+  </CodeGroup>
+</Accordion>
+
+<Accordion title="submitHFOrderTest(params)">
+  Identical signature to `submitHFOrder` but the order never enters the matching engine. Use it to validate request signatures and parameter formatting.
+
+  **Endpoint:** `POST api/v1/hf/orders/test` — 🔒 Auth required
+
+  ```typescript
+  submitHFOrderTest(params: SubmitHFOrderRequest): Promise<any>
+  ```
+</Accordion>
+
+<Accordion title="submitHFOrderSync(params)">
+  Places an HF order and waits synchronously for matching to complete before returning the final order state.
+
+  **Endpoint:** `POST api/v1/hf/orders/sync` — 🔒 Auth required
+
+  ```typescript
+  submitHFOrderSync(params: SubmitHFOrderRequest): Promise<APISuccessResponse<SubmitHFOrderSyncResponse>>
+  ```
+
+  Accepts the same parameters as `submitHFOrder`. The response includes `status`, `matchTime`, `dealSize`, `dealFunds`, and trade result details.
+</Accordion>
+
+<Accordion title="submitHFMultipleOrders(params)">
+  Places up to 20 HF orders in a single request. Orders are processed sequentially.
+
+  **Endpoint:** `POST api/v1/hf/orders/multi` — 🔒 Auth required
+
+  ```typescript
+  submitHFMultipleOrders(params: { orderList: SubmitHFOrderRequest[] }): Promise<APISuccessResponse<SubmitMultipleHFOrdersResponse[]>>
+  ```
+
+  <ParamField body="orderList" type="SubmitHFOrderRequest[]" required>
+    Array of up to 20 order request objects. Each object accepts the same fields as `submitHFOrder`.
+  </ParamField>
+</Accordion>
+
+<Accordion title="cancelHFOrder(params)">
+  Sends a cancellation request for an HF order by its `orderId`. This is asynchronous — the order may still be alive briefly after the call returns.
+
+  **Endpoint:** `DELETE api/v1/hf/orders/{orderId}` — 🔒 Auth required
+
+  ```typescript
+  cancelHFOrder(params: { orderId: string; symbol: string }): Promise<APISuccessResponse<{ orderId: string }>>
+  ```
+
+  <ParamField path="orderId" type="string" required>
+    The order ID to cancel.
+  </ParamField>
+  <ParamField query="symbol" type="string" required>
+    The trading pair the order belongs to.
+  </ParamField>
+
+  <CodeGroup>
+  ```typescript TypeScript
+  const result = await client.cancelHFOrder({
+    orderId: '5bd6e9286d99522a52e458de',
+    symbol: 'BTC-USDT',
+  });
+  console.log('Cancelled order ID:', result.data.orderId);
+  ```
+
+  ```javascript JavaScript (CommonJS)
+  client.cancelHFOrder({
+    orderId: '5bd6e9286d99522a52e458de',
+    symbol: 'BTC-USDT',
+  })
+    .then((response) => {
+      console.log(response);
+    })
+    .catch((error) => {
+      console.error(error);
+    });
+  ```
+  </CodeGroup>
+</Accordion>
+
+<Accordion title="cancelHFOrderSync(params)">
+  Cancels an HF order by `orderId` and waits synchronously for cancellation to complete.
+
+  **Endpoint:** `DELETE api/v1/hf/orders/sync/{orderId}` — 🔒 Auth required
+
+  ```typescript
+  cancelHFOrderSync(params: { orderId: string; symbol: string }): Promise<APISuccessResponse<SyncCancelHFOrderResponse>>
+  ```
+</Accordion>
+
+<Accordion title="cancelHFOrderByClientOId(params)">
+  Sends an asynchronous cancellation request for an HF order using the client-assigned order ID.
+
+  **Endpoint:** `DELETE api/v1/hf/orders/client-order/{clientOid}` — 🔒 Auth required
+
+  ```typescript
+  cancelHFOrderByClientOId(params: { clientOid: string; symbol: string }): Promise<APISuccessResponse<{ clientOid: string }>>
+  ```
+</Accordion>
+
+<Accordion title="cancelHFOrderSyncByClientOId(params)">
+  Cancels an HF order by `clientOid` and waits synchronously for cancellation confirmation.
+
+  **Endpoint:** `DELETE api/v1/hf/orders/sync/client-order/{clientOid}` — 🔒 Auth required
+
+  ```typescript
+  cancelHFOrderSyncByClientOId(params: { clientOid: string; symbol: string }): Promise<APISuccessResponse<SyncCancelHFOrderResponse>>
+  ```
+</Accordion>
+
+<Accordion title="cancelHFAllOrders()">
+  Cancels **all** open HF orders across all symbols.
+
+  **Endpoint:** `DELETE api/v1/hf/orders/cancelAll` — 🔒 Auth required
+
+  ```typescript
+  cancelHFAllOrders(): Promise<APISuccessResponse<CancelAllHFOrdersResponse>>
+  ```
+
+  ```typescript
+  const result = await client.cancelHFAllOrders();
+  console.log('Cancellation result:', result.data);
+  ```
+</Accordion>
+
+<Accordion title="cancelHFAllOrdersBySymbol(params)">
+  Cancels all open HF orders for a specific symbol.
+
+  **Endpoint:** `DELETE api/v1/hf/orders` — 🔒 Auth required
+
+  ```typescript
+  cancelHFAllOrdersBySymbol(params: { symbol: string }): Promise<APISuccessResponse<string>>
+  ```
+
+  <ParamField query="symbol" type="string" required>
+    Trading pair whose orders should be cancelled, e.g. `"BTC-USDT"`.
+  </ParamField>
+</Accordion>
+
+<Accordion title="getHFActiveOrders(params)">
+  Returns all active (unfilled) HF orders for a symbol. Results are sorted by latest update time descending.
+
+  **Endpoint:** `GET api/v1/hf/orders/active` — 🔒 Auth required
+
+  ```typescript
+  getHFActiveOrders(params: { symbol: string }): Promise<APISuccessResponse<HFOrder[]>>
+  ```
+
+  <ParamField query="symbol" type="string" required>
+    Trading pair to query.
+  </ParamField>
+
+  <Note>
+    This method is deprecated as of 2025-03-13. Use `getHFActiveOrdersPaginated()` for new implementations.
+  </Note>
+</Accordion>
+
+<Accordion title="getHFOrderDetailsByOrderId(params)">
+  Returns full details for a single HF order by its `orderId`.
+
+  **Endpoint:** `GET api/v1/hf/orders/{orderId}` — 🔒 Auth required
+
+  ```typescript
+  getHFOrderDetailsByOrderId(params: { orderId: string; symbol: string }): Promise<APISuccessResponse<HFOrder>>
+  ```
+
+  <ParamField path="orderId" type="string" required>
+    Order ID to look up.
+  </ParamField>
+  <ParamField query="symbol" type="string" required>
+    Trading pair the order belongs to.
+  </ParamField>
+</Accordion>
+
+<Accordion title="getHFFilledOrders(params)">
+  Returns a paginated list of HF trade fills (matched transactions).
+
+  **Endpoint:** `GET api/v1/hf/fills` — 🔒 Auth required
+
+  ```typescript
+  getHFFilledOrders(params: GetHFFilledListRequest): Promise<APISuccessResponse<{ items: HFFilledOrder[]; lastId: number }>>
+  ```
+
+  <ParamField query="symbol" type="string" required>
+    Trading pair.
+  </ParamField>
+  <ParamField query="orderId" type="string">
+    Filter fills for a specific order.
+  </ParamField>
+  <ParamField query="side" type="string">
+    `"buy"` or `"sell"`.
+  </ParamField>
+  <ParamField query="type" type="string">
+    `"limit"` or `"market"`.
+  </ParamField>
+  <ParamField query="startAt" type="number">
+    Start timestamp in milliseconds.
+  </ParamField>
+  <ParamField query="endAt" type="number">
+    End timestamp in milliseconds.
+  </ParamField>
+  <ParamField query="lastId" type="number">
+    Cursor for pagination.
+  </ParamField>
+  <ParamField query="limit" type="number">
+    Number of results (max: 100).
+  </ParamField>
+</Accordion>
+
+<Accordion title="updateHFOrder(params)">
+  Modifies the price and/or quantity of an existing HF order. Identified by `orderId` or `clientOid`.
+
+  **Endpoint:** `POST api/v1/hf/orders/alter` — 🔒 Auth required
+
+  ```typescript
+  updateHFOrder(params: ModifyHFOrderRequest): Promise<APISuccessResponse<{ newOrderId: string; clientOid: string }>>
+  ```
+
+  <ParamField body="symbol" type="string" required>
+    Trading pair.
+  </ParamField>
+  <ParamField body="orderId" type="string">
+    Order ID to modify (provide either `orderId` or `clientOid`).
+  </ParamField>
+  <ParamField body="clientOid" type="string">
+    Client order ID to modify.
+  </ParamField>
+  <ParamField body="newPrice" type="string">
+    Updated order price.
+  </ParamField>
+  <ParamField body="newSize" type="string">
+    Updated order quantity.
+  </ParamField>
+</Accordion>
+
+---
+
+## Standard Orders (Deprecated)
+
+<Tip>
+  These endpoints are maintained for backward compatibility. For new integrations, use the HF order endpoints above.
+</Tip>
+
+<Accordion title="submitOrder(params)">
+  Places a standard spot limit or market order.
+
+  **Endpoint:** `POST api/v1/orders` — 🔒 Auth required
+
+  ```typescript
+  submitOrder(params: SubmitOrderRequest): Promise<APISuccessResponse<{ orderId: string }>>
+  ```
+
+  <ParamField body="clientOid" type="string" required>
+    Unique client-assigned order ID.
+  </ParamField>
+  <ParamField body="side" type="string" required>
+    `"buy"` or `"sell"`.
+  </ParamField>
+  <ParamField body="symbol" type="string" required>
+    Trading pair.
+  </ParamField>
+  <ParamField body="type" type="string">
+    `"limit"` (default) or `"market"`.
+  </ParamField>
+  <ParamField body="price" type="string">
+    Limit price.
+  </ParamField>
+  <ParamField body="size" type="string">
+    Order quantity.
+  </ParamField>
+  <ParamField body="funds" type="string">
+    Quote funds for market buy orders.
+  </ParamField>
+  <ParamField body="timeInForce" type="string">
+    `"GTC"`, `"GTT"`, `"IOC"`, or `"FOK"`.
+  </ParamField>
+  <ParamField body="stp" type="string">
+    Self-trade prevention: `"CN"`, `"CO"`, `"CB"`, or `"DC"`.
+  </ParamField>
+  <ParamField body="tradeType" type="string">
+    `"TRADE"` (default) or `"MARGIN_TRADE"`.
+  </ParamField>
+</Accordion>
+
+<Accordion title="submitOrderTest(params)">
+  Test endpoint for `submitOrder`. Request is validated but the order is never matched.
+
+  **Endpoint:** `POST api/v1/orders/test` — 🔒 Auth required
+
+  ```typescript
+  submitOrderTest(): Promise<any>
+  ```
+</Accordion>
+
+<Accordion title="submitMultipleOrders(params)">
+  Places up to 5 standard limit orders in a single request.
+
+  **Endpoint:** `POST api/v1/orders/multi` — 🔒 Auth required
+
+  ```typescript
+  submitMultipleOrders(params: { symbol: string; orderList: SubmitMultipleOrdersRequest[] }): Promise<APISuccessResponse<MultipleOrdersResponse[]>>
+  ```
+</Accordion>
+
+<Accordion title="cancelOrderById(params)">
+  Cancels a standard spot order by its exchange-assigned order ID.
+
+  **Endpoint:** `DELETE api/v1/orders/{orderId}` — 🔒 Auth required
+
+  ```typescript
+  cancelOrderById(params: { orderId: string }): Promise<APISuccessResponse<{ cancelledOrderIds: string[] }>>
+  ```
+</Accordion>
+
+<Accordion title="cancelOrderByClientOid(params)">
+  Cancels a standard spot order using the client-assigned order ID.
+
+  **Endpoint:** `DELETE api/v1/order/client-order/{clientOid}` — 🔒 Auth required
+
+  ```typescript
+  cancelOrderByClientOid(params: { clientOid: string }): Promise<any>
+  ```
+</Accordion>
+
+<Accordion title="cancelAllOrders(params?)">
+  Cancels all open standard orders. Optionally filter by `symbol` or `tradeType`.
+
+  **Endpoint:** `DELETE api/v1/orders` — 🔒 Auth required
+
+  ```typescript
+  cancelAllOrders(params?: CancelAllOrdersRequest): Promise<APISuccessResponse<{ cancelledOrderIds: string[] }>>
+  ```
+
+  <ParamField query="symbol" type="string">
+    Filter by trading pair.
+  </ParamField>
+  <ParamField query="tradeType" type="string">
+    `"TRADE"`, `"MARGIN_TRADE"`, or `"MARGIN_ISOLATED_TRADE"`.
+  </ParamField>
+</Accordion>
+
+<Accordion title="getOrders(params?)">
+  Returns a paginated list of standard orders filtered by status and other criteria.
+
+  **Endpoint:** `GET api/v1/orders` — 🔒 Auth required
+
+  ```typescript
+  getOrders(params?: GetOrderListRequest): Promise<APISuccessResponse<OrderList>>
+  ```
+
+  <ParamField query="status" type="string">
+    `"active"` (default) or `"done"`.
+  </ParamField>
+  <ParamField query="symbol" type="string">
+    Filter by trading pair.
+  </ParamField>
+  <ParamField query="side" type="string">
+    `"buy"` or `"sell"`.
+  </ParamField>
+  <ParamField query="type" type="string">
+    `"limit"`, `"market"`, `"limit_stop"`, or `"market_stop"`.
+  </ParamField>
+  <ParamField query="tradeType" type="string">
+    `"TRADE"`, `"MARGIN_TRADE"`, or `"MARGIN_ISOLATED_TRADE"`.
+  </ParamField>
+  <ParamField query="startAt" type="number">
+    Start timestamp in milliseconds.
+  </ParamField>
+  <ParamField query="endAt" type="number">
+    End timestamp in milliseconds.
+  </ParamField>
+  <ParamField query="currentPage" type="number">
+    Page number.
+  </ParamField>
+  <ParamField query="pageSize" type="number">
+    Items per page (max: 500).
+  </ParamField>
+</Accordion>
+
+<Accordion title="getOrderByOrderId(params)">
+  Fetches a single standard order by its exchange order ID.
+
+  **Endpoint:** `GET api/v1/orders/{orderId}` — 🔒 Auth required
+
+  ```typescript
+  getOrderByOrderId(params: { orderId: string }): Promise<APISuccessResponse<Order>>
+  ```
+</Accordion>
+
+<Accordion title="getFills(params?)">
+  Returns paginated fill records for standard orders.
+
+  **Endpoint:** `GET api/v1/fills` — 🔒 Auth required
+
+  ```typescript
+  getFills(params?: GetFillsRequest): Promise<APISuccessResponse<Fills>>
+  ```
+
+  <ParamField query="tradeType" type="string" required>
+    `"TRADE"`, `"MARGIN_TRADE"`, or `"MARGIN_ISOLATED_TRADE"`.
+  </ParamField>
+  <ParamField query="orderId" type="string">
+    Filter fills for a specific order.
+  </ParamField>
+  <ParamField query="symbol" type="string">
+    Trading pair filter.
+  </ParamField>
+  <ParamField query="side" type="string">
+    `"buy"` or `"sell"`.
+  </ParamField>
+  <ParamField query="type" type="string">
+    `"limit"`, `"market"`, `"limit_stop"`, or `"market_stop"`.
+  </ParamField>
+  <ParamField query="startAt" type="number">
+    Start timestamp in milliseconds.
+  </ParamField>
+  <ParamField query="endAt" type="number">
+    End timestamp in milliseconds.
+  </ParamField>
+</Accordion>
+
+<Accordion title="getRecentFills()">
+  Returns the most recent 1000 fills across all standard orders in the past 24 hours.
+
+  **Endpoint:** `GET api/v1/limit/fills` — 🔒 Auth required
+
+  ```typescript
+  getRecentFills(): Promise<APISuccessResponse<Fill[]>>
+  ```
+</Accordion>
+
+---
+
+## Stop Orders
+
+<Accordion title="submitStopOrder(params)">
+  Places a stop (trigger) order that activates once the market reaches the specified `stopPrice`.
+
+  **Endpoint:** `POST api/v1/stop-order` — 🔒 Auth required
+
+  ```typescript
+  submitStopOrder(params: SubmitStopOrderRequest): Promise<APISuccessResponse<{ orderId: string; clientOid: string }>>
+  ```
+
+  <ParamField body="symbol" type="string" required>
+    Trading pair.
+  </ParamField>
+  <ParamField body="side" type="string" required>
+    `"buy"` or `"sell"`.
+  </ParamField>
+  <ParamField body="stopPrice" type="string" required>
+    Trigger price.
+  </ParamField>
+  <ParamField body="type" type="string" required>
+    `"limit"` or `"market"`.
+  </ParamField>
+  <ParamField body="price" type="string">
+    Limit price (required when `type` is `"limit"`).
+  </ParamField>
+  <ParamField body="size" type="string">
+    Order quantity.
+  </ParamField>
+  <ParamField body="funds" type="string">
+    Quote funds (for market orders).
+  </ParamField>
+  <ParamField body="clientOid" type="string">
+    Client-assigned order ID.
+  </ParamField>
+  <ParamField body="stp" type="string">
+    Self-trade prevention strategy.
+  </ParamField>
+  <ParamField body="tradeType" type="string">
+    `"TRADE"`, `"MARGIN_TRADE"`, or `"MARGIN_ISOLATED_TRADE"`.
+  </ParamField>
+  <ParamField body="timeInForce" type="string">
+    `"GTC"`, `"GTT"`, `"IOC"`, or `"FOK"`.
+  </ParamField>
+</Accordion>
+
+<Accordion title="cancelStopOrderById(params)">
+  Cancels a single stop order by its exchange order ID.
+
+  **Endpoint:** `DELETE api/v1/stop-order/{orderId}` — 🔒 Auth required
+
+  ```typescript
+  cancelStopOrderById(params: { orderId: string }): Promise<APISuccessResponse<{ cancelledOrderIds: string[] }>>
+  ```
+</Accordion>
+
+<Accordion title="getStopOrders(params?)">
+  Returns a paginated list of untriggered stop orders.
+
+  **Endpoint:** `GET api/v1/stop-order` — 🔒 Auth required
+
+  ```typescript
+  getStopOrders(params?: GetStopOrdersListRequest): Promise<APISuccessResponse<StopOrders>>
+  ```
+
+  <ParamField query="symbol" type="string">
+    Filter by trading pair.
+  </ParamField>
+  <ParamField query="side" type="string">
+    `"buy"` or `"sell"`.
+  </ParamField>
+  <ParamField query="type" type="string">
+    Order type filter.
+  </ParamField>
+  <ParamField query="tradeType" type="string">
+    `"TRADE"`, `"MARGIN_TRADE"`, or `"MARGIN_ISOLATED_TRADE"`.
+  </ParamField>
+  <ParamField query="startAt" type="number">
+    Start timestamp in milliseconds.
+  </ParamField>
+  <ParamField query="endAt" type="number">
+    End timestamp in milliseconds.
+  </ParamField>
+  <ParamField query="currentPage" type="number">
+    Page number.
+  </ParamField>
+  <ParamField query="pageSize" type="number">
+    Items per page.
+  </ParamField>
+  <ParamField query="orderIds" type="string">
+    Comma-separated order IDs to query.
+  </ParamField>
+</Accordion>
+
+---
+
+## OCO Orders
+
+OCO (One-Cancels-the-Other) orders pair a limit order with a stop-limit order on the same symbol. When one leg triggers or fills, the other is automatically cancelled.
+
+<Accordion title="submitOCOOrder(params)">
+  Places an OCO order on the spot market.
+
+  **Endpoint:** `POST api/v3/oco/order` — 🔒 Auth required
+
+  ```typescript
+  submitOCOOrder(params: SubmitOCOOrderRequest): Promise<APISuccessResponse<{ orderId: string }>>
+  ```
+
+  <ParamField body="symbol" type="string" required>
+    Trading pair, e.g. `"BTC-USDT"`.
+  </ParamField>
+  <ParamField body="side" type="string" required>
+    `"buy"` or `"sell"`.
+  </ParamField>
+  <ParamField body="price" type="string" required>
+    Limit order price.
+  </ParamField>
+  <ParamField body="size" type="string" required>
+    Order quantity.
+  </ParamField>
+  <ParamField body="stopPrice" type="string" required>
+    Trigger price for the stop leg.
+  </ParamField>
+  <ParamField body="limitPrice" type="string" required>
+    Limit price for the stop-limit leg after trigger.
+  </ParamField>
+  <ParamField body="clientOid" type="string" required>
+    Client-assigned order ID.
+  </ParamField>
+  <ParamField body="tradeType" type="string">
+    Currently only `"TRADE"` is supported.
+  </ParamField>
+  <ParamField body="remark" type="string">
+    Optional order note.
+  </ParamField>
+</Accordion>
+
+<Accordion title="cancelOCOOrderById(params)">
+  Cancels a single OCO order by its exchange order ID.
+
+  **Endpoint:** `DELETE api/v3/oco/order/{orderId}` — 🔒 Auth required
+
+  ```typescript
+  cancelOCOOrderById(params: { orderId: string }): Promise<APISuccessResponse<{ cancelledOrderIds: string[] }>>
+  ```
+</Accordion>
+
+<Accordion title="getOCOOrders(params?)">
+  Returns a paginated list of OCO orders.
+
+  **Endpoint:** `GET api/v3/oco/orders` — 🔒 Auth required
+
+  ```typescript
+  getOCOOrders(params: GetOCOOrdersRequest): Promise<APISuccessResponse<OCOOrders>>
+  ```
+
+  <ParamField query="pageSize" type="string" required>
+    Items per page.
+  </ParamField>
+  <ParamField query="currentPage" type="string" required>
+    Page number.
+  </ParamField>
+  <ParamField query="symbol" type="string">
+    Filter by trading pair.
+  </ParamField>
+  <ParamField query="startAt" type="number">
+    Start timestamp in milliseconds.
+  </ParamField>
+  <ParamField query="endAt" type="number">
+    End timestamp in milliseconds.
+  </ParamField>
+  <ParamField query="orderIds" type="string">
+    Comma-separated order IDs to filter.
+  </ParamField>
+</Accordion>

@@ -1,0 +1,551 @@
+---
+title: "SpotClient Funding: Deposits, Withdrawals & Transfers"
+sidebarTitle: "Funding"
+description: "Create deposit addresses, query deposit history, submit V3 withdrawals, check quotas, and transfer funds between accounts using SpotClient."
+---
+
+The `SpotClient` funding methods cover the complete lifecycle of moving funds into, out of, and between KuCoin accounts. This includes creating and querying deposit addresses (using the modern V3 API), tracking deposit history, submitting and cancelling withdrawals (including the recommended V3 withdrawal endpoint), checking withdrawal quotas, and transferring balances between your main, trade, margin, futures, and sub-accounts via the flexible `submitFlexTransfer` endpoint. All funding endpoints require authentication.
+
+<Tip>
+  Prefer `createDepositAddressV3`, `getDepositAddressesV3`, and `submitWithdrawV3` for all new integrations. The V1/V2 deposit address and `submitWithdraw` methods are deprecated.
+</Tip>
+
+---
+
+## Deposit Addresses
+
+<Accordion title="createDepositAddressV3(params)">
+  Creates a new deposit address for the specified currency and chain. If a deposit address already exists, this returns the existing address.
+
+  **Endpoint:** `POST api/v3/deposit-address/create` — 🔒 Auth required
+
+  ```typescript
+  createDepositAddressV3(params: CreateDepositAddressV3Request): Promise<APISuccessResponse<CreateDepositAddressV3Response>>
+  ```
+
+  <ParamField body="currency" type="string" required>
+    Currency ticker, e.g. `"USDT"`.
+  </ParamField>
+  <ParamField body="chain" type="string">
+    Network chain (e.g. `"ETH"`, `"TRX"`, `"SOL"`). Required for multi-chain currencies.
+  </ParamField>
+  <ParamField body="to" type="string">
+    Account to deposit into: `"main"` (funding account) or `"trade"` (spot trading account).
+  </ParamField>
+  <ParamField body="amount" type="string">
+    Pre-set amount for fixed-amount deposit addresses (supported on select networks).
+  </ParamField>
+
+  ```typescript
+  import { SpotClient } from 'kucoin-api';
+
+  const client = new SpotClient({
+    apiKey: 'apiKeyHere',
+    apiSecret: 'apiSecretHere',
+    apiPassphrase: 'apiPassPhraseHere',
+  });
+
+  const address = await client.createDepositAddressV3({
+    currency: 'USDT',
+    chain: 'TRX',
+    to: 'main',
+  });
+  console.log('Deposit address:', address.data.address);
+  ```
+</Accordion>
+
+<Accordion title="getDepositAddressesV3(params)">
+  Returns all deposit addresses for a currency. If the returned data is empty, call `createDepositAddressV3` first.
+
+  **Endpoint:** `GET api/v3/deposit-addresses` — 🔒 Auth required
+
+  ```typescript
+  getDepositAddressesV3(params: { currency: string; amount?: string; chain?: string }): Promise<APISuccessResponse<DepositAddressV3[]>>
+  ```
+
+  <ParamField query="currency" type="string" required>
+    Currency ticker to query.
+  </ParamField>
+  <ParamField query="chain" type="string">
+    Filter by network chain.
+  </ParamField>
+  <ParamField query="amount" type="string">
+    Pre-set amount filter for fixed-amount addresses.
+  </ParamField>
+</Accordion>
+
+<Accordion title="getDepositAddressV1(params)">
+  Returns a single deposit address using the legacy V1 endpoint.
+
+  **Endpoint:** `GET api/v1/deposit-addresses` — 🔒 Auth required
+
+  ```typescript
+  getDepositAddressV1(params: { currency: string; chain?: string }): Promise<APISuccessResponse<DepositAddress>>
+  ```
+
+  <Note>
+    Deprecated — use `getDepositAddressesV3` instead.
+  </Note>
+</Accordion>
+
+<Accordion title="getDepositAddressesV2(params?)">
+  Returns multiple deposit addresses using the V2 endpoint.
+
+  **Endpoint:** `GET api/v2/deposit-addresses` — 🔒 Auth required
+
+  ```typescript
+  getDepositAddressesV2(params: { currency: string }): Promise<APISuccessResponse<DepositAddressV2[]>>
+  ```
+
+  <Note>
+    Deprecated — use `getDepositAddressesV3` instead.
+  </Note>
+</Accordion>
+
+---
+
+## Deposits
+
+<Accordion title="getDeposits(params?)">
+  Returns a paginated deposit history. Items are sorted newest-first.
+
+  **Endpoint:** `GET api/v1/deposits` — 🔒 Auth required
+
+  ```typescript
+  getDeposits(params?: GetDepositsRequest): Promise<APISuccessResponse<Deposits>>
+  ```
+
+  <ParamField query="currency" type="string">
+    Filter by currency ticker.
+  </ParamField>
+  <ParamField query="status" type="string">
+    Filter by status: `"PROCESSING"`, `"SUCCESS"`, or `"FAILURE"`.
+  </ParamField>
+  <ParamField query="startAt" type="number">
+    Start timestamp in milliseconds.
+  </ParamField>
+  <ParamField query="endAt" type="number">
+    End timestamp in milliseconds.
+  </ParamField>
+  <ParamField query="currentPage" type="number">
+    Page number (default: 1).
+  </ParamField>
+  <ParamField query="pageSize" type="number">
+    Items per page (default: 50, max: 500).
+  </ParamField>
+
+  <CodeGroup>
+  ```typescript TypeScript
+  import { SpotClient } from 'kucoin-api';
+
+  const client = new SpotClient({
+    apiKey: 'apiKeyHere',
+    apiSecret: 'apiSecretHere',
+    apiPassphrase: 'apiPassPhraseHere',
+  });
+
+  const deposits = await client.getDeposits({
+    currency: 'USDT',
+    status: 'SUCCESS',
+  });
+  console.log(deposits.data.items);
+  ```
+
+  ```javascript JavaScript (CommonJS)
+  const { SpotClient } = require('kucoin-api');
+
+  const client = new SpotClient({
+    apiKey: 'apiKeyHere',
+    apiSecret: 'apiSecretHere',
+    apiPassphrase: 'apiPassPhraseHere',
+  });
+
+  client.getDeposits({ currency: 'USDT' })
+    .then((response) => {
+      console.log(response);
+    })
+    .catch((error) => {
+      console.error(error);
+    });
+  ```
+  </CodeGroup>
+</Accordion>
+
+<Accordion title="getHistoricalDepositsV1(params?)">
+  Returns historical deposit records from the legacy V1 endpoint.
+
+  **Endpoint:** `GET api/v1/hist-deposits` — 🔒 Auth required
+
+  ```typescript
+  getHistoricalDepositsV1(params?: GetDepositsRequest): Promise<APISuccessResponse<V1HistoricalDeposits>>
+  ```
+
+  <Note>
+    Deprecated — use `getDeposits` instead.
+  </Note>
+</Accordion>
+
+---
+
+## Withdrawals
+
+<Accordion title="getWithdrawalQuotas(params)">
+  Returns the current withdrawal quota for a currency: minimum/maximum amounts, available quota, and applicable fees.
+
+  **Endpoint:** `GET api/v1/withdrawals/quotas` — 🔒 Auth required
+
+  ```typescript
+  getWithdrawalQuotas(params: { currency: string; chain?: string }): Promise<APISuccessResponse<WithdrawalQuotas>>
+  ```
+
+  <ParamField query="currency" type="string" required>
+    Currency ticker.
+  </ParamField>
+  <ParamField query="chain" type="string">
+    Network chain to check quotas for.
+  </ParamField>
+
+  <ResponseField name="currency" type="string">
+    Currency ticker.
+  </ResponseField>
+  <ResponseField name="limitBTCAmount" type="string">
+    Remaining 24-hour withdrawal limit expressed in BTC.
+  </ResponseField>
+  <ResponseField name="usedBTCAmount" type="string">
+    Used portion of the 24-hour BTC limit.
+  </ResponseField>
+  <ResponseField name="remainAmount" type="string">
+    Remaining withdrawable amount in the currency's own unit.
+  </ResponseField>
+  <ResponseField name="withdrawMinFee" type="string">
+    Minimum withdrawal fee.
+  </ResponseField>
+  <ResponseField name="innerWithdrawMinFee" type="string">
+    Fee for on-platform (internal) withdrawals.
+  </ResponseField>
+</Accordion>
+
+<Accordion title="submitWithdrawV3(params)">
+  Submits a withdrawal request using the V3 API, which supports address-based, UID, email, and phone number withdrawal targets.
+
+  **Endpoint:** `POST api/v3/withdrawals` — 🔒 Auth required
+
+  ```typescript
+  submitWithdrawV3(params: SubmitWithdrawV3Request): Promise<APISuccessResponse<{ withdrawalId: string }>>
+  ```
+
+  <ParamField body="currency" type="string" required>
+    Currency to withdraw, e.g. `"USDT"`.
+  </ParamField>
+  <ParamField body="toAddress" type="string" required>
+    Destination address, UID, email, or phone number (depending on `withdrawType`).
+  </ParamField>
+  <ParamField body="amount" type="number" required>
+    Withdrawal amount.
+  </ParamField>
+  <ParamField body="withdrawType" type="string" required>
+    Destination type: `"ADDRESS"`, `"UID"`, `"MAIL"`, or `"PHONE"`.
+  </ParamField>
+  <ParamField body="chain" type="string">
+    Network chain for address withdrawals (e.g. `"TRX"`, `"ETH"`).
+  </ParamField>
+  <ParamField body="memo" type="string">
+    Memo or tag required by some networks (e.g. XRP, XLM).
+  </ParamField>
+  <ParamField body="isInner" type="boolean">
+    Set `true` for on-platform (KuCoin-to-KuCoin) transfers.
+  </ParamField>
+  <ParamField body="remark" type="string">
+    Optional note for the withdrawal.
+  </ParamField>
+  <ParamField body="feeDeductType" type="string">
+    Fee deduction method: `"INTERNAL"` (deduct from withdrawal amount) or `"EXTERNAL"` (deduct separately).
+  </ParamField>
+
+  <CodeGroup>
+  ```typescript TypeScript
+  import { SpotClient } from 'kucoin-api';
+
+  const client = new SpotClient({
+    apiKey: 'apiKeyHere',
+    apiSecret: 'apiSecretHere',
+    apiPassphrase: 'apiPassPhraseHere',
+  });
+
+  const withdrawal = await client.submitWithdrawV3({
+    currency: 'USDT',
+    toAddress: 'TXyz...abc',
+    amount: 50,
+    withdrawType: 'ADDRESS',
+    chain: 'TRX',
+  });
+  console.log('Withdrawal ID:', withdrawal.data.withdrawalId);
+  ```
+
+  ```javascript JavaScript (CommonJS)
+  const { SpotClient } = require('kucoin-api');
+
+  const client = new SpotClient({
+    apiKey: 'apiKeyHere',
+    apiSecret: 'apiSecretHere',
+    apiPassphrase: 'apiPassPhraseHere',
+  });
+
+  client.submitWithdrawV3({
+    currency: 'USDT',
+    toAddress: 'TXyz...abc',
+    amount: 50,
+    withdrawType: 'ADDRESS',
+    chain: 'TRX',
+  })
+    .then((response) => {
+      console.log(response);
+    })
+    .catch((error) => {
+      console.error(error);
+    });
+  ```
+  </CodeGroup>
+</Accordion>
+
+<Accordion title="cancelWithdrawal(params)">
+  Cancels a pending withdrawal. Only withdrawals in `PROCESSING` status can be cancelled.
+
+  **Endpoint:** `DELETE api/v1/withdrawals/{withdrawalId}` — 🔒 Auth required
+
+  ```typescript
+  cancelWithdrawal(params: { withdrawalId: string }): Promise<APISuccessResponse<string | null>>
+  ```
+
+  <ParamField path="withdrawalId" type="string" required>
+    The ID of the withdrawal to cancel (returned by `submitWithdrawV3`).
+  </ParamField>
+</Accordion>
+
+<Accordion title="getWithdrawals(params?)">
+  Returns a paginated withdrawal history, sorted newest-first.
+
+  **Endpoint:** `GET api/v1/withdrawals` — 🔒 Auth required
+
+  ```typescript
+  getWithdrawals(params?: GetWithdrawalsRequest): Promise<APISuccessResponse<Withdrawals>>
+  ```
+
+  <ParamField query="currency" type="string">
+    Filter by currency.
+  </ParamField>
+  <ParamField query="status" type="string">
+    Filter by status: `"PROCESSING"`, `"WALLET_PROCESSING"`, `"SUCCESS"`, or `"FAILURE"`.
+  </ParamField>
+  <ParamField query="startAt" type="number">
+    Start timestamp in milliseconds.
+  </ParamField>
+  <ParamField query="endAt" type="number">
+    End timestamp in milliseconds.
+  </ParamField>
+  <ParamField query="currentPage" type="number">
+    Page number.
+  </ParamField>
+  <ParamField query="pageSize" type="number">
+    Items per page (max: 500).
+  </ParamField>
+</Accordion>
+
+<Accordion title="getWithdrawalById(params)">
+  Returns the full details of a single withdrawal by its ID.
+
+  **Endpoint:** `GET api/v1/withdrawals/{withdrawalId}` — 🔒 Auth required
+
+  ```typescript
+  getWithdrawalById(params: { withdrawalId: string }): Promise<APISuccessResponse<WithdrawalById>>
+  ```
+
+  <ParamField path="withdrawalId" type="string" required>
+    Withdrawal ID to look up.
+  </ParamField>
+</Accordion>
+
+---
+
+## Transfers
+
+<Accordion title="getTransferable(params?)">
+  Returns the transferable balance for a specified account type and currency.
+
+  **Endpoint:** `GET api/v1/accounts/transferable` — 🔒 Auth required
+
+  ```typescript
+  getTransferable(params: GetTransferableRequest): Promise<APISuccessResponse<TransferableFunds>>
+  ```
+
+  <ParamField query="currency" type="string" required>
+    Currency ticker.
+  </ParamField>
+  <ParamField query="type" type="string" required>
+    Account type: `"MAIN"`, `"TRADE"`, `"TRADE_HF"`, `"MARGIN"`, `"ISOLATED"`, `"OPTION"`, `"MARGIN_V2"`, or `"ISOLATED_V2"`.
+  </ParamField>
+  <ParamField query="tag" type="string">
+    Additional tag for isolated margin accounts (the trading pair symbol).
+  </ParamField>
+</Accordion>
+
+<Accordion title="submitFlexTransfer(params)">
+  Transfers funds between accounts in a flexible manner — including master-to-sub, sub-to-master, and internal transfers across account types. This is the recommended transfer endpoint for all new integrations.
+
+  **Endpoint:** `POST api/v3/accounts/universal-transfer` — 🔒 Auth required
+
+  ```typescript
+  submitFlexTransfer(params: FlexTransferRequest): Promise<APISuccessResponse<{ orderId: string }>>
+  ```
+
+  <ParamField body="clientOid" type="string" required>
+    Unique client-assigned transfer ID.
+  </ParamField>
+  <ParamField body="amount" type="string" required>
+    Amount to transfer.
+  </ParamField>
+  <ParamField body="fromAccountType" type="string" required>
+    Source account type: `"MAIN"`, `"TRADE"`, `"CONTRACT"`, `"MARGIN"`, `"ISOLATED"`, `"TRADE_HF"`, `"MARGIN_V2"`, `"ISOLATED_V2"`, `"UNIFIED"`, or `"OPTION"`.
+  </ParamField>
+  <ParamField body="toAccountType" type="string" required>
+    Destination account type (same options as `fromAccountType`).
+  </ParamField>
+  <ParamField body="type" type="string" required>
+    Transfer type: `"INTERNAL"` (between own accounts), `"PARENT_TO_SUB"`, or `"SUB_TO_PARENT"`.
+  </ParamField>
+  <ParamField body="currency" type="string">
+    Currency to transfer. Required for most transfers.
+  </ParamField>
+  <ParamField body="fromUserId" type="string">
+    Source user ID (required for sub-to-parent transfers).
+  </ParamField>
+  <ParamField body="toUserId" type="string">
+    Destination user ID (required for parent-to-sub transfers).
+  </ParamField>
+  <ParamField body="fromAccountTag" type="string">
+    Isolated-margin symbol for the source account.
+  </ParamField>
+  <ParamField body="toAccountTag" type="string">
+    Isolated-margin symbol for the destination account.
+  </ParamField>
+
+  <CodeGroup>
+  ```typescript TypeScript
+  import { SpotClient } from 'kucoin-api';
+
+  const client = new SpotClient({
+    apiKey: 'apiKeyHere',
+    apiSecret: 'apiSecretHere',
+    apiPassphrase: 'apiPassPhraseHere',
+  });
+
+  // Transfer USDT from main account to HF trade account
+  const transfer = await client.submitFlexTransfer({
+    clientOid: 'flex-transfer-001',
+    currency: 'USDT',
+    amount: '100',
+    fromAccountType: 'MAIN',
+    toAccountType: 'TRADE_HF',
+    type: 'INTERNAL',
+  });
+  console.log('Transfer order ID:', transfer.data.orderId);
+  ```
+
+  ```javascript JavaScript (CommonJS)
+  const { SpotClient } = require('kucoin-api');
+
+  const client = new SpotClient({
+    apiKey: 'apiKeyHere',
+    apiSecret: 'apiSecretHere',
+    apiPassphrase: 'apiPassPhraseHere',
+  });
+
+  client.submitFlexTransfer({
+    clientOid: 'flex-transfer-001',
+    currency: 'USDT',
+    amount: '100',
+    fromAccountType: 'MAIN',
+    toAccountType: 'TRADE_HF',
+    type: 'INTERNAL',
+  })
+    .then((response) => {
+      console.log(response);
+    })
+    .catch((error) => {
+      console.error(error);
+    });
+  ```
+  </CodeGroup>
+</Accordion>
+
+<Accordion title="submitInnerTransfer(params)">
+  Transfers funds between account types for the same user (e.g. main to trade, trade to margin).
+
+  **Endpoint:** `POST api/v2/accounts/inner-transfer` — 🔒 Auth required
+
+  ```typescript
+  submitInnerTransfer(params: InnerTransferRequest): Promise<APISuccessResponse<{ orderId: string }>>
+  ```
+
+  <ParamField body="clientOid" type="string" required>
+    Unique client-assigned transfer ID.
+  </ParamField>
+  <ParamField body="currency" type="string" required>
+    Currency to transfer.
+  </ParamField>
+  <ParamField body="from" type="string" required>
+    Source account type (lowercase): `"main"`, `"trade"`, `"trade_hf"`, `"margin"`, `"isolated"`, `"margin_v2"`, `"isolated_v2"`, `"contract"`, or `"option"`.
+  </ParamField>
+  <ParamField body="to" type="string" required>
+    Destination account type (same options as `from`).
+  </ParamField>
+  <ParamField body="amount" type="string" required>
+    Amount to transfer.
+  </ParamField>
+  <ParamField body="fromTag" type="string">
+    Tag for isolated-margin source (trading pair symbol).
+  </ParamField>
+  <ParamField body="toTag" type="string">
+    Tag for isolated-margin destination.
+  </ParamField>
+
+  <Note>
+    Deprecated — use `submitFlexTransfer` with `type: "INTERNAL"` instead.
+  </Note>
+</Accordion>
+
+<Accordion title="submitTransferMasterSub(params)">
+  Transfers funds between a master account and a sub-account.
+
+  **Endpoint:** `POST api/v2/accounts/sub-transfer` — 🔒 Auth required
+
+  ```typescript
+  submitTransferMasterSub(params: submitTransferMasterSubRequest): Promise<APISuccessResponse<{ orderId: string }>>
+  ```
+
+  <ParamField body="clientOid" type="string" required>
+    Unique client-assigned transfer ID.
+  </ParamField>
+  <ParamField body="currency" type="string" required>
+    Currency to transfer.
+  </ParamField>
+  <ParamField body="amount" type="string" required>
+    Amount to transfer.
+  </ParamField>
+  <ParamField body="direction" type="string" required>
+    `"OUT"` (master to sub) or `"IN"` (sub to master).
+  </ParamField>
+  <ParamField body="subUserId" type="string" required>
+    The sub-account's user ID.
+  </ParamField>
+  <ParamField body="accountType" type="string">
+    Master account type: `"MAIN"`, `"TRADE"`, `"TRADE_HF"`, `"MARGIN"`, `"CONTRACT"`, or `"OPTION"`.
+  </ParamField>
+  <ParamField body="subAccountType" type="string">
+    Sub-account type (same options as `accountType`).
+  </ParamField>
+
+  <Note>
+    Deprecated — use `submitFlexTransfer` with `type: "PARENT_TO_SUB"` or `"SUB_TO_PARENT"` instead.
+  </Note>
+</Accordion>

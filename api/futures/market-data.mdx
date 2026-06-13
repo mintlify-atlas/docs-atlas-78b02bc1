@@ -1,0 +1,430 @@
+---
+title: "FuturesClient Market Data Methods Reference"
+sidebarTitle: "Market Data"
+description: "Public and private market data methods for KuCoin Futures: symbols, tickers, order books, klines, index prices, and 24-hour volume statistics."
+---
+
+The `FuturesClient` exposes a full suite of market-data methods for the KuCoin Futures exchange. These endpoints are primarily public (no authentication required) and return real-time and historical contract information — symbols, tickers, order books, trade history, candlestick data, mark prices, interest rates, premium indexes, and platform-wide volume statistics. Use these methods to build dashboards, trading bots, or data pipelines without needing API credentials.
+
+---
+
+## Service Status
+
+### `getServiceStatus()`
+
+Returns the current operational status of the KuCoin Futures API service.
+
+```typescript
+getServiceStatus(): Promise<APISuccessResponse<ServiceStatus>>
+```
+
+<ResponseField name="status" type="string">
+  Service status string, e.g. `"open"` or `"close"`.
+</ResponseField>
+<ResponseField name="msg" type="string">
+  Human-readable message describing the current service state.
+</ResponseField>
+
+```typescript
+const status = await client.getServiceStatus();
+console.log(status.data.status); // "open"
+```
+
+---
+
+## Symbols
+
+### `getSymbols()`
+
+Returns a list of all active tradable futures contracts and their key parameters.
+
+```typescript
+getSymbols(): Promise<APISuccessResponse<FuturesSymbolInfo[]>>
+```
+
+<ResponseField name="symbol" type="string">Unique symbol identifier, e.g. `XBTUSDTM`.</ResponseField>
+<ResponseField name="rootSymbol" type="string">Root symbol, e.g. `XBTUSDM`.</ResponseField>
+<ResponseField name="type" type='"FFWCSX" | "FFICSX"'>Contract type: perpetual (`FFWCSX`) or futures (`FFICSX`).</ResponseField>
+<ResponseField name="tickSize" type="number">Minimum price increment.</ResponseField>
+<ResponseField name="lotSize" type="number">Minimum order quantity increment (lots).</ResponseField>
+<ResponseField name="multiplier" type="number">Value of one contract lot in base currency.</ResponseField>
+<ResponseField name="markPrice" type="number">Current mark price.</ResponseField>
+<ResponseField name="maxLeverage" type="number">Maximum allowed leverage.</ResponseField>
+<ResponseField name="status" type="string">Contract status: `Open`, `Paused`, `Closed`, etc.</ResponseField>
+<ResponseField name="fundingFeeRate" type="number">Current funding fee rate.</ResponseField>
+<ResponseField name="isInverse" type="boolean">Whether the contract is inverse (coin-margined).</ResponseField>
+
+```typescript
+const client = new FuturesClient();
+const symbols = await client.getSymbols();
+console.log(symbols.data.length); // number of active contracts
+```
+
+---
+
+### `getSymbol(params)`
+
+Returns contract details for a single specified symbol.
+
+```typescript
+getSymbol(params: { symbol: string }): Promise<APISuccessResponse<FuturesSymbolInfo>>
+```
+
+<ParamField path="symbol" type="string" required>
+  The futures symbol, e.g. `XBTUSDTM`.
+</ParamField>
+
+```typescript
+const info = await client.getSymbol({ symbol: 'XBTUSDTM' });
+console.log(info.data.multiplier); // e.g. 0.001
+```
+
+---
+
+## Tickers
+
+### `getTicker(params)`
+
+Returns the latest trade price, best bid/ask, and related market statistics for a single symbol.
+
+```typescript
+getTicker(params: { symbol: string }): Promise<APISuccessResponse<TickerDetail>>
+```
+
+<ParamField path="symbol" type="string" required>
+  The futures symbol to query, e.g. `XBTUSDM`.
+</ParamField>
+
+<ResponseField name="symbol" type="string">Contract symbol.</ResponseField>
+<ResponseField name="price" type="string">Last filled price.</ResponseField>
+<ResponseField name="size" type="number">Last filled quantity.</ResponseField>
+<ResponseField name="bestBidPrice" type="string">Best bid price.</ResponseField>
+<ResponseField name="bestBidSize" type="number">Best bid size.</ResponseField>
+<ResponseField name="bestAskPrice" type="string">Best ask price.</ResponseField>
+<ResponseField name="bestAskSize" type="number">Best ask size.</ResponseField>
+<ResponseField name="tradeId" type="string">Last transaction ID.</ResponseField>
+<ResponseField name="ts" type="number">Fill timestamp in nanoseconds.</ResponseField>
+<ResponseField name="sequence" type="number">Sequence number for ordering.</ResponseField>
+
+<CodeGroup>
+```typescript Node.js
+import { FuturesClient } from 'kucoin-api';
+
+const client = new FuturesClient();
+
+const ticker = await client.getTicker({ symbol: 'XBTUSDM' });
+console.log('Last price:', ticker.data.price);
+console.log('Best bid:', ticker.data.bestBidPrice);
+console.log('Best ask:', ticker.data.bestAskPrice);
+```
+
+```typescript Async/Await (full client setup)
+import { FuturesClient } from 'kucoin-api';
+
+const client = new FuturesClient({
+  apiKey: 'apiKeyHere',
+  apiSecret: 'apiSecretHere',
+  apiPassphrase: 'apiPassPhraseHere',
+});
+
+client.getTicker({ symbol: 'XBTUSDM' })
+  .then((response) => {
+    console.log(response);
+  })
+  .catch((error) => {
+    console.error(error);
+  });
+```
+</CodeGroup>
+
+---
+
+### `getTickers()`
+
+Returns ticker data for **all** active futures symbols in a single call.
+
+```typescript
+getTickers(): Promise<APISuccessResponse<TickerDetail[]>>
+```
+
+```typescript
+const allTickers = await client.getTickers();
+allTickers.data.forEach(t => console.log(t.symbol, t.price));
+```
+
+---
+
+## Order Book
+
+### `getFullOrderBookLevel2(params)`
+
+Returns the full Level 2 order book snapshot (all price levels) aggregated by price for the given symbol.
+
+```typescript
+getFullOrderBookLevel2(params: { symbol: string }): Promise<APISuccessResponse<FullOrderBookDetail>>
+```
+
+<ParamField path="symbol" type="string" required>Futures contract symbol.</ParamField>
+
+<ResponseField name="symbol" type="string">Contract symbol.</ResponseField>
+<ResponseField name="sequence" type="number">Order book sequence number.</ResponseField>
+<ResponseField name="asks" type="[number, number][]">Array of `[price, quantity]` ask levels.</ResponseField>
+<ResponseField name="bids" type="[number, number][]">Array of `[price, quantity]` bid levels.</ResponseField>
+<ResponseField name="ts" type="number">Snapshot timestamp.</ResponseField>
+
+---
+
+### `getPartOrderBookLevel2Depth20(params)`
+
+Returns the top 20 bid and ask price levels from the Level 2 order book.
+
+```typescript
+getPartOrderBookLevel2Depth20(params: { symbol: string }): Promise<APISuccessResponse<FullOrderBookDetail>>
+```
+
+<ParamField path="symbol" type="string" required>Futures contract symbol.</ParamField>
+
+---
+
+### `getPartOrderBookLevel2Depth100(params)`
+
+Returns the top 100 bid and ask price levels from the Level 2 order book.
+
+```typescript
+getPartOrderBookLevel2Depth100(params: { symbol: string }): Promise<APISuccessResponse<FullOrderBookDetail>>
+```
+
+<ParamField path="symbol" type="string" required>Futures contract symbol.</ParamField>
+
+```typescript
+const book = await client.getPartOrderBookLevel2Depth20({ symbol: 'XBTUSDTM' });
+console.log('Top ask:', book.data.asks[0]); // [price, qty]
+console.log('Top bid:', book.data.bids[0]); // [price, qty]
+```
+
+---
+
+## Trade History
+
+### `getMarketTrades(params)`
+
+Returns the last 100 public trades for the specified symbol.
+
+```typescript
+getMarketTrades(params: { symbol: string }): Promise<APISuccessResponse<MarketTradeDetail>>
+```
+
+<ParamField path="symbol" type="string" required>Futures contract symbol.</ParamField>
+
+<ResponseField name="tradeId" type="string">Transaction ID.</ResponseField>
+<ResponseField name="price" type="string">Fill price.</ResponseField>
+<ResponseField name="size" type="number">Fill quantity.</ResponseField>
+<ResponseField name="side" type="string">Taker side: `buy` or `sell`.</ResponseField>
+<ResponseField name="ts" type="number">Fill timestamp in nanoseconds.</ResponseField>
+
+---
+
+## Klines (Candlesticks)
+
+### `getKlines(params)`
+
+Returns candlestick (OHLCV) data for a symbol. Data is bucketed by the requested granularity interval.
+
+```typescript
+getKlines(params: GetKlinesRequest): Promise<APISuccessResponse<FuturesKline[]>>
+```
+
+<ParamField path="symbol" type="string" required>
+  Futures contract symbol, e.g. `XBTUSDTM`.
+</ParamField>
+<ParamField path="granularity" type="number" required>
+  Bucket size in minutes. Common values: `1`, `5`, `15`, `30`, `60`, `120`, `240`, `480`, `720`, `1440`, `10080`.
+</ParamField>
+<ParamField path="from" type="number">
+  Start time as Unix timestamp in milliseconds (optional).
+</ParamField>
+<ParamField path="to" type="number">
+  End time as Unix timestamp in milliseconds (optional).
+</ParamField>
+
+Each element in the returned array is a tuple:
+
+<ResponseField name="[0]" type="number">Open time (Unix timestamp ms).</ResponseField>
+<ResponseField name="[1]" type="number">Open price.</ResponseField>
+<ResponseField name="[2]" type="number">High price.</ResponseField>
+<ResponseField name="[3]" type="number">Low price.</ResponseField>
+<ResponseField name="[4]" type="number">Close price.</ResponseField>
+<ResponseField name="[5]" type="number">Trading volume in lots.</ResponseField>
+<ResponseField name="[6]" type="number">Trading volume in contract value.</ResponseField>
+
+<CodeGroup>
+```typescript Basic (recent candles)
+import { FuturesClient } from 'kucoin-api';
+
+const client = new FuturesClient();
+
+const klines = await client.getKlines({
+  symbol: 'XBTUSDTM',
+  granularity: 60, // 1-hour candles
+});
+
+klines.data.forEach(([time, open, high, low, close, vol]) => {
+  console.log(`${new Date(time).toISOString()} O:${open} H:${high} L:${low} C:${close} V:${vol}`);
+});
+```
+
+```typescript With time range
+import { FuturesClient } from 'kucoin-api';
+
+const client = new FuturesClient();
+
+const now = Date.now();
+const oneDayAgo = now - 24 * 60 * 60 * 1000;
+
+const klines = await client.getKlines({
+  symbol: 'XBTUSDTM',
+  granularity: 15, // 15-minute candles
+  from: oneDayAgo,
+  to: now,
+});
+
+console.log(`Received ${klines.data.length} candles`);
+```
+</CodeGroup>
+
+---
+
+## Price Indexes
+
+### `getMarkPrice(params)`
+
+Returns the current mark price for the specified symbol.
+
+```typescript
+getMarkPrice(params: { symbol: string }): Promise<APISuccessResponse<FuturesMarkPrice>>
+```
+
+<ParamField path="symbol" type="string" required>Futures contract symbol.</ParamField>
+
+<ResponseField name="symbol" type="string">Contract symbol.</ResponseField>
+<ResponseField name="value" type="number">Current mark price.</ResponseField>
+<ResponseField name="indexPrice" type="number">Underlying spot index price.</ResponseField>
+<ResponseField name="timePoint" type="number">Data timestamp in milliseconds.</ResponseField>
+<ResponseField name="granularity" type="number">Granularity in milliseconds.</ResponseField>
+
+---
+
+### `getIndex(params)`
+
+Returns historical spot index prices for the specified symbol with pagination support.
+
+```typescript
+getIndex(params: GetInterestRatesRequest): Promise<
+  APISuccessResponse<{
+    dataList: IndexListItem[];
+    hasMore: boolean;
+  }>
+>
+```
+
+<ParamField path="symbol" type="string" required>Index symbol, e.g. `.KXBT`.</ParamField>
+<ParamField path="startAt" type="number">Start time (Unix ms, optional).</ParamField>
+<ParamField path="endAt" type="number">End time (Unix ms, optional).</ParamField>
+<ParamField path="reverse" type="boolean">Return results in reverse order (optional).</ParamField>
+<ParamField path="offset" type="number">Pagination offset (optional).</ParamField>
+<ParamField path="forward" type="boolean">Paginate forward (optional).</ParamField>
+<ParamField path="maxCount" type="number">Maximum number of records to return (optional).</ParamField>
+
+<ResponseField name="dataList" type="IndexListItem[]">
+  <Expandable title="IndexListItem fields">
+    <ResponseField name="symbol" type="string">Index symbol.</ResponseField>
+    <ResponseField name="granularity" type="number">Data granularity in ms.</ResponseField>
+    <ResponseField name="timePoint" type="number">Timestamp in ms.</ResponseField>
+    <ResponseField name="value" type="number">Index value.</ResponseField>
+    <ResponseField name="decomposionList" type="array">
+      Per-exchange breakdown of price and weight used to compute the index.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+<ResponseField name="hasMore" type="boolean">Whether additional pages are available.</ResponseField>
+
+---
+
+### `getPremiumIndex(params)`
+
+Returns premium index data for the specified symbol. The premium index measures the deviation between the futures price and the spot index.
+
+```typescript
+getPremiumIndex(params: GetInterestRatesRequest): Promise<
+  APISuccessResponse<{
+    dataList: PremiumIndexItem[];
+    hasMore: boolean;
+  }>
+>
+```
+
+<ParamField path="symbol" type="string" required>Premium index symbol.</ParamField>
+<ParamField path="startAt" type="number">Start time (Unix ms, optional).</ParamField>
+<ParamField path="endAt" type="number">End time (Unix ms, optional).</ParamField>
+<ParamField path="reverse" type="boolean">Reverse pagination (optional).</ParamField>
+<ParamField path="offset" type="number">Pagination offset (optional).</ParamField>
+<ParamField path="forward" type="boolean">Paginate forward (optional).</ParamField>
+<ParamField path="maxCount" type="number">Max records (optional).</ParamField>
+
+---
+
+## Volume & Interest Rates
+
+### `get24HourTransactionVolume()`
+
+Returns the total platform-wide futures trading volume (turnover) over the last 24 hours.
+
+```typescript
+get24HourTransactionVolume(): Promise<APISuccessResponse<{ turnoverOf24h: number }>>
+```
+
+<ResponseField name="turnoverOf24h" type="number">
+  Total 24-hour turnover across all futures contracts.
+</ResponseField>
+
+```typescript
+const vol = await client.get24HourTransactionVolume();
+console.log('24h turnover:', vol.data.turnoverOf24h);
+```
+
+---
+
+### `getInterestRates(params?)`
+
+Returns historical interest rate index data for the specified symbol, used in funding rate calculations.
+
+```typescript
+getInterestRates(params: GetInterestRatesRequest): Promise<
+  APISuccessResponse<{
+    dataList: InterestRateItem[];
+    hasMore: boolean;
+  }>
+>
+```
+
+<ParamField path="symbol" type="string" required>Interest rate symbol, e.g. `.XBTINT`.</ParamField>
+<ParamField path="startAt" type="number">Start time (Unix ms, optional).</ParamField>
+<ParamField path="endAt" type="number">End time (Unix ms, optional).</ParamField>
+<ParamField path="reverse" type="boolean">Return in reverse order (optional).</ParamField>
+<ParamField path="offset" type="number">Pagination offset (optional).</ParamField>
+<ParamField path="forward" type="boolean">Paginate forward (optional).</ParamField>
+<ParamField path="maxCount" type="number">Maximum records to return (optional).</ParamField>
+
+<ResponseField name="dataList" type="InterestRateItem[]">
+  <Expandable title="InterestRateItem fields">
+    <ResponseField name="symbol" type="string">Interest rate symbol.</ResponseField>
+    <ResponseField name="granularity" type="number">Granularity in ms.</ResponseField>
+    <ResponseField name="timePoint" type="number">Timestamp in ms.</ResponseField>
+    <ResponseField name="value" type="number">Interest rate value.</ResponseField>
+  </Expandable>
+</ResponseField>
+<ResponseField name="hasMore" type="boolean">Whether more pages exist.</ResponseField>
+
+<Note>
+  `getIndex`, `getPremiumIndex`, and `getInterestRates` all accept the same `GetInterestRatesRequest` parameter shape, enabling consistent pagination across these time-series endpoints.
+</Note>

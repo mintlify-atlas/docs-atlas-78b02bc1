@@ -1,0 +1,514 @@
+---
+title: "SpotClient Margin Trading Methods Reference"
+sidebarTitle: "Margin"
+description: "Place HF margin orders, query mark prices, borrow and repay funds, manage isolated margin, and configure margin risk limits with SpotClient."
+---
+
+The `SpotClient` margin methods provide access to KuCoin's cross-margin and isolated-margin trading systems. The **High-Frequency Margin Order** interface (`submitHFMarginOrder`) is the recommended path for all margin order placement — it operates on the same low-latency engine as HF spot orders and supports both cross-margin and isolated-margin modes via the `isIsolated` flag. Additional methods cover mark-price feeds, borrowing and repaying funds (V3 API), isolated-margin account queries, risk-limit configuration, and advanced order types including margin stop orders and margin OCO orders. All endpoints require authentication.
+
+<Note>
+  Set `isIsolated: true` on margin order and borrow/repay requests to operate in isolated-margin mode; `false` (or omitting the flag) uses cross-margin.
+</Note>
+
+---
+
+## HF Margin Orders
+
+<Accordion title="submitHFMarginOrder(params)">
+  Places a margin order (cross or isolated) on the HF matching engine. Supports limit and market order types with auto-borrow and auto-repay options.
+
+  **Endpoint:** `POST api/v3/hf/margin/order` — 🔒 Auth required
+
+  ```typescript
+  submitHFMarginOrder(params: SubmitHFMarginOrderRequest): Promise<APISuccessResponse<MarginSubmitOrderV3Response>>
+  ```
+
+  <ParamField body="clientOid" type="string" required>
+    Unique client-assigned order ID.
+  </ParamField>
+  <ParamField body="side" type="string" required>
+    `"buy"` or `"sell"`.
+  </ParamField>
+  <ParamField body="symbol" type="string" required>
+    Trading pair, e.g. `"BTC-USDT"`.
+  </ParamField>
+  <ParamField body="type" type="string">
+    `"limit"` (default) or `"market"`.
+  </ParamField>
+  <ParamField body="isIsolated" type="boolean">
+    `true` for isolated margin; `false` (default) for cross margin.
+  </ParamField>
+  <ParamField body="autoBorrow" type="boolean">
+    Automatically borrow funds if balance is insufficient.
+  </ParamField>
+  <ParamField body="autoRepay" type="boolean">
+    Automatically repay borrowed funds when the order fills.
+  </ParamField>
+  <ParamField body="price" type="string">
+    Order price (required for limit orders).
+  </ParamField>
+  <ParamField body="size" type="string">
+    Order quantity.
+  </ParamField>
+  <ParamField body="funds" type="string">
+    Quote funds (for market buy orders).
+  </ParamField>
+  <ParamField body="timeInForce" type="string">
+    `"GTC"`, `"GTT"`, `"IOC"`, or `"FOK"`.
+  </ParamField>
+  <ParamField body="cancelAfter" type="number">
+    Seconds until auto-cancel (GTT strategy only).
+  </ParamField>
+  <ParamField body="postOnly" type="boolean">
+    Maker-only flag — rejects if order would immediately match.
+  </ParamField>
+  <ParamField body="hidden" type="boolean">
+    Hidden order (not visible in the order book).
+  </ParamField>
+  <ParamField body="iceberg" type="boolean">
+    Iceberg order — only `visibleSize` is displayed.
+  </ParamField>
+  <ParamField body="visibleSize" type="string">
+    Visible quantity for iceberg orders.
+  </ParamField>
+  <ParamField body="stp" type="string">
+    Self-trade prevention: `"CN"`, `"CO"`, `"CB"`, or `"DC"`.
+  </ParamField>
+
+  ```typescript
+  import { SpotClient } from 'kucoin-api';
+
+  const client = new SpotClient({
+    apiKey: 'apiKeyHere',
+    apiSecret: 'apiSecretHere',
+    apiPassphrase: 'apiPassPhraseHere',
+  });
+
+  const order = await client.submitHFMarginOrder({
+    clientOid: 'my-margin-order-001',
+    side: 'buy',
+    symbol: 'BTC-USDT',
+    type: 'limit',
+    price: '60000',
+    size: '0.001',
+    isIsolated: false,
+    autoBorrow: true,
+    autoRepay: true,
+  });
+  console.log('Margin order ID:', order.data.orderId);
+  ```
+</Accordion>
+
+<Accordion title="cancelHFMarginOrder(params)">
+  Cancels a margin HF order by its exchange order ID.
+
+  **Endpoint:** `DELETE api/v3/hf/margin/orders/{orderId}` — 🔒 Auth required
+
+  ```typescript
+  cancelHFMarginOrder(params: { orderId: string; symbol: string }): Promise<APISuccessResponse<{ orderId: string }>>
+  ```
+
+  <ParamField path="orderId" type="string" required>
+    The exchange-assigned order ID to cancel.
+  </ParamField>
+  <ParamField query="symbol" type="string" required>
+    The trading pair the order belongs to.
+  </ParamField>
+</Accordion>
+
+<Accordion title="getHFActiveMarginOrders(params?)">
+  Returns all active (unfilled) HF margin orders for a symbol. Filtered by `tradeType` to distinguish cross vs. isolated margin.
+
+  **Endpoint:** `GET api/v3/hf/margin/orders/active` — 🔒 Auth required
+
+  ```typescript
+  getHFActiveMarginOrders(params: HFMarginRequestOrder): Promise<APISuccessResponse<HFMarginOrder[]>>
+  ```
+
+  <ParamField query="symbol" type="string" required>
+    Trading pair to query.
+  </ParamField>
+  <ParamField query="tradeType" type="string" required>
+    `"MARGIN_TRADE"` (cross) or `"MARGIN_ISOLATED_TRADE"` (isolated).
+  </ParamField>
+</Accordion>
+
+---
+
+## Mark Prices
+
+<Accordion title="getMarginMarkPrice(params)">
+  Returns the current mark price for a specific margin trading pair.
+
+  **Endpoint:** `GET api/v1/mark-price/{symbol}/current` — Public
+
+  ```typescript
+  getMarginMarkPrice(params: { symbol: string }): Promise<APISuccessResponse<MarginMarkPrice>>
+  ```
+
+  <ParamField path="symbol" type="string" required>
+    Trading pair, e.g. `"BTC-USDT"`.
+  </ParamField>
+
+  ```typescript
+  const markPrice = await client.getMarginMarkPrice({ symbol: 'BTC-USDT' });
+  console.log('Mark price:', markPrice.data.value);
+  ```
+</Accordion>
+
+<Accordion title="getMarginMarkPrices()">
+  Returns the current mark prices for all margin trading pairs in a single call.
+
+  **Endpoint:** `GET api/v3/mark-price/all-symbols` — Public
+
+  ```typescript
+  getMarginMarkPrices(): Promise<APISuccessResponse<MarginMarkPrice[]>>
+  ```
+</Accordion>
+
+---
+
+## Margin Config & Risk
+
+<Accordion title="getMarginConfigInfo()">
+  Returns global cross-margin configuration: supported currencies, maximum leverage, and enabled features.
+
+  **Endpoint:** `GET api/v1/margin/config` — Public
+
+  ```typescript
+  getMarginConfigInfo(): Promise<APISuccessResponse<MarginConfigInfo>>
+  ```
+</Accordion>
+
+<Accordion title="getMarginRiskLimitConfig(params?)">
+  Returns the risk limit and currency configuration for cross or isolated margin accounts.
+
+  **Endpoint:** `GET api/v3/margin/currencies` — 🔒 Auth required
+
+  ```typescript
+  getMarginRiskLimitConfig(params: MarginRiskLimitRequest): Promise<APISuccessResponse<MarginRiskLimit[]>>
+  ```
+
+  <ParamField query="isIsolated" type="boolean" required>
+    `true` for isolated margin; `false` for cross margin.
+  </ParamField>
+  <ParamField query="symbol" type="string">
+    Filter by isolated-margin symbol (only relevant when `isIsolated: true`).
+  </ParamField>
+  <ParamField query="currency" type="string">
+    Filter by currency.
+  </ParamField>
+</Accordion>
+
+---
+
+## Borrow & Repay (V3)
+
+<Accordion title="marginBorrowV3(params)">
+  Initiates a borrow order for cross or isolated margin accounts.
+
+  **Endpoint:** `POST api/v3/margin/borrow` — 🔒 Auth required
+
+  ```typescript
+  marginBorrowV3(params: MarginBorrowV3Request): Promise<APISuccessResponse<MarginOrderV3>>
+  ```
+
+  <ParamField body="currency" type="string" required>
+    Currency to borrow, e.g. `"USDT"`.
+  </ParamField>
+  <ParamField body="size" type="number" required>
+    Amount to borrow.
+  </ParamField>
+  <ParamField body="timeInForce" type="string" required>
+    `"IOC"` (immediate-or-cancel) or `"FOK"` (fill-or-kill).
+  </ParamField>
+  <ParamField body="isHf" type="boolean" required>
+    `true` to use the HF account; `false` for the standard margin account.
+  </ParamField>
+  <ParamField body="isIsolated" type="boolean">
+    `true` for isolated margin; `false` (default) for cross margin.
+  </ParamField>
+  <ParamField body="symbol" type="string">
+    Isolated-margin symbol (required when `isIsolated: true`).
+  </ParamField>
+
+  <CodeGroup>
+  ```typescript TypeScript
+  import { SpotClient } from 'kucoin-api';
+
+  const client = new SpotClient({
+    apiKey: 'apiKeyHere',
+    apiSecret: 'apiSecretHere',
+    apiPassphrase: 'apiPassPhraseHere',
+  });
+
+  const borrow = await client.marginBorrowV3({
+    currency: 'USDT',
+    size: 100,
+    timeInForce: 'IOC',
+    isHf: false,
+    isIsolated: false,
+  });
+  console.log('Borrow order:', borrow.data.orderNo);
+  ```
+
+  ```javascript JavaScript (CommonJS)
+  const { SpotClient } = require('kucoin-api');
+
+  const client = new SpotClient({
+    apiKey: 'apiKeyHere',
+    apiSecret: 'apiSecretHere',
+    apiPassphrase: 'apiPassPhraseHere',
+  });
+
+  client.marginBorrowV3({
+    currency: 'USDT',
+    size: 100,
+    timeInForce: 'IOC',
+    isHf: false,
+  })
+    .then((response) => {
+      console.log(response);
+    })
+    .catch((error) => {
+      console.error(error);
+    });
+  ```
+  </CodeGroup>
+</Accordion>
+
+<Accordion title="marginRepayV3(params)">
+  Initiates a repayment for cross or isolated margin borrowed funds.
+
+  **Endpoint:** `POST api/v3/margin/repay` — 🔒 Auth required
+
+  ```typescript
+  marginRepayV3(params: MarginRepayV3Request): Promise<APISuccessResponse<MarginOrderV3>>
+  ```
+
+  <ParamField body="currency" type="string" required>
+    Currency to repay.
+  </ParamField>
+  <ParamField body="size" type="number" required>
+    Amount to repay.
+  </ParamField>
+  <ParamField body="isHf" type="boolean" required>
+    `true` for HF margin account; `false` for standard margin account.
+  </ParamField>
+  <ParamField body="isIsolated" type="boolean">
+    `true` for isolated margin; `false` for cross margin.
+  </ParamField>
+  <ParamField body="symbol" type="string">
+    Required when `isIsolated: true`.
+  </ParamField>
+</Accordion>
+
+<Accordion title="getMarginBorrowHistoryV3(params?)">
+  Returns paginated borrow order history for cross and isolated margin accounts.
+
+  **Endpoint:** `GET api/v3/margin/borrow` — 🔒 Auth required
+
+  ```typescript
+  getMarginBorrowHistoryV3(params: MarginHistoryV3Request): Promise<APISuccessResponse<MarginBorrowHistoryV3[]>>
+  ```
+
+  <ParamField query="currency" type="string" required>
+    Currency to query.
+  </ParamField>
+  <ParamField query="isIsolated" type="boolean">
+    `true` for isolated; `false` for cross.
+  </ParamField>
+  <ParamField query="symbol" type="string">
+    Isolated-margin symbol filter.
+  </ParamField>
+  <ParamField query="orderNo" type="string">
+    Filter by a specific borrow order number.
+  </ParamField>
+  <ParamField query="startTime" type="number">
+    Start timestamp in milliseconds.
+  </ParamField>
+  <ParamField query="endTime" type="number">
+    End timestamp in milliseconds.
+  </ParamField>
+  <ParamField query="currentPage" type="number">
+    Page number.
+  </ParamField>
+  <ParamField query="pageSize" type="number">
+    Items per page (max: 100).
+  </ParamField>
+</Accordion>
+
+<Accordion title="getMarginRepayHistoryV3(params?)">
+  Returns paginated repayment history for cross and isolated margin accounts.
+
+  **Endpoint:** `GET api/v3/margin/repay` — 🔒 Auth required
+
+  ```typescript
+  getMarginRepayHistoryV3(params: MarginHistoryV3Request): Promise<APISuccessResponse<MarginRepayHistoryV3[]>>
+  ```
+
+  Accepts the same query parameters as `getMarginBorrowHistoryV3`.
+</Accordion>
+
+---
+
+## Isolated Margin
+
+<Accordion title="getIsolatedMarginAccounts(params?)">
+  Returns isolated-margin account details including asset balances, liabilities, and the debt ratio for each enabled pair.
+
+  **Endpoint:** `GET api/v3/isolated/accounts` — 🔒 Auth required
+
+  ```typescript
+  getIsolatedMarginBalance(params?: GetIsolatedMarginBalanceRequest): Promise<APISuccessResponse<IsolatedMarginBalance[]>>
+  ```
+
+  <ParamField query="symbol" type="string">
+    Filter by trading pair, e.g. `"BTC-USDT"`.
+  </ParamField>
+  <ParamField query="quoteCurrency" type="string">
+    Filter by quote currency.
+  </ParamField>
+  <ParamField query="queryType" type="string">
+    `"ISOLATED"` (default), `"ISOLATED_V2"`, or `"ALL"`.
+  </ParamField>
+</Accordion>
+
+<Accordion title="getIsolatedMarginAccount(params)">
+  Returns isolated-margin account detail for a specific trading pair.
+
+  **Endpoint:** `GET api/v3/isolated/accounts` — 🔒 Auth required
+
+  Use `getIsolatedMarginBalance` with a `symbol` parameter to retrieve a single pair.
+
+  ```typescript
+  const account = await client.getIsolatedMarginBalance({ symbol: 'BTC-USDT' });
+  console.log(account.data);
+  ```
+</Accordion>
+
+<Accordion title="getIsolatedMarginSymbolsConfig(params?)">
+  Returns the symbol configuration for all enabled isolated-margin pairs: leverage, quote currency, and trading status.
+
+  **Endpoint:** `GET api/v1/isolated/symbols` — 🔒 Auth required
+
+  ```typescript
+  getIsolatedMarginSymbolsConfig(): Promise<APISuccessResponse<IsolatedMarginSymbolsConfig[]>>
+  ```
+</Accordion>
+
+---
+
+## Cross-Margin Active Pairs
+
+<Accordion title="getMarginActivePairsV3(params?)">
+  Returns the configuration for cross-margin trading pairs. Optionally filter by symbol.
+
+  **Endpoint:** `GET api/v3/margin/symbols` — 🔒 Auth required
+
+  ```typescript
+  getMarginActivePairsV3(params?: { symbol?: string }): Promise<APISuccessResponse<{ timestamp: number; items: MarginActivePairsV3[] }>>
+  ```
+
+  <ParamField query="symbol" type="string">
+    Filter by trading pair, e.g. `"BTC-USDT"`.
+  </ParamField>
+</Accordion>
+
+---
+
+## Margin OCO & Stop Orders
+
+<Accordion title="addMarginOcoOrder(params)">
+  Places an OCO (One-Cancels-the-Other) order on the margin trading system (cross or isolated).
+
+  **Endpoint:** `POST api/v3/hf/margin/oco-order` — 🔒 Auth required
+
+  ```typescript
+  addMarginOcoOrder(params: SubmitMarginOcoOrderRequest): Promise<APISuccessResponse<MarginOcoOrderResponse>>
+  ```
+
+  <ParamField body="symbol" type="string" required>
+    Trading pair, e.g. `"BTC-USDT"`.
+  </ParamField>
+  <ParamField body="side" type="string" required>
+    `"buy"` or `"sell"`.
+  </ParamField>
+  <ParamField body="price" type="string" required>
+    Limit order price.
+  </ParamField>
+  <ParamField body="size" type="string" required>
+    Order quantity.
+  </ParamField>
+  <ParamField body="stopPrice" type="string" required>
+    Trigger price for the stop leg.
+  </ParamField>
+  <ParamField body="limitPrice" type="string" required>
+    Limit price after the stop triggers.
+  </ParamField>
+  <ParamField body="clientOid" type="string" required>
+    Client-assigned order ID.
+  </ParamField>
+  <ParamField body="isIsolated" type="boolean" required>
+    `true` for isolated margin; `false` for cross margin.
+  </ParamField>
+  <ParamField body="autoBorrow" type="boolean">
+    Auto-borrow on insufficient balance.
+  </ParamField>
+  <ParamField body="autoRepay" type="boolean">
+    Auto-repay on fill.
+  </ParamField>
+</Accordion>
+
+<Accordion title="addMarginStopOrder(params)">
+  Places a stop order on the margin trading system.
+
+  **Endpoint:** `POST api/v3/hf/margin/stop-order` — 🔒 Auth required
+
+  ```typescript
+  addMarginStopOrder(params: SubmitMarginStopOrderRequest): Promise<APISuccessResponse<MarginStopOrderResponse>>
+  ```
+
+  <ParamField body="clientOid" type="string" required>
+    Client-assigned order ID.
+  </ParamField>
+  <ParamField body="side" type="string" required>
+    `"buy"` or `"sell"`.
+  </ParamField>
+  <ParamField body="symbol" type="string" required>
+    Trading pair.
+  </ParamField>
+  <ParamField body="stopPrice" type="string" required>
+    Trigger price.
+  </ParamField>
+  <ParamField body="isIsolated" type="boolean" required>
+    `true` for isolated margin; `false` for cross margin.
+  </ParamField>
+  <ParamField body="autoBorrow" type="boolean" required>
+    Auto-borrow on insufficient balance.
+  </ParamField>
+  <ParamField body="autoRepay" type="boolean" required>
+    Auto-repay on fill.
+  </ParamField>
+  <ParamField body="type" type="string">
+    `"limit"` (default) or `"market"`.
+  </ParamField>
+  <ParamField body="price" type="string">
+    Limit price (required for limit orders).
+  </ParamField>
+  <ParamField body="size" type="string">
+    Order quantity.
+  </ParamField>
+  <ParamField body="timeInForce" type="string">
+    `"GTC"`, `"GTT"`, `"IOC"`, or `"FOK"`.
+  </ParamField>
+  <ParamField body="stp" type="string">
+    Self-trade prevention.
+  </ParamField>
+  <ParamField body="remark" type="string">
+    Order note (max 100 characters).
+  </ParamField>
+  <ParamField body="funds" type="string">
+    Quote funds for market orders.
+  </ParamField>
+</Accordion>

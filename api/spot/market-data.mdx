@@ -1,0 +1,382 @@
+---
+title: "SpotClient Market Data Methods Reference"
+sidebarTitle: "Market Data"
+description: "Query KuCoin spot market data: currencies, symbols, tickers, klines, order books, trade history, and call auction data via SpotClient."
+---
+
+The `SpotClient` market data methods provide real-time and historical access to KuCoin's spot exchange data. Most endpoints are **public** — no API credentials are required — making them suitable for price feeds, charting applications, and research tools. The sole exception is `getFullOrderBook`, which requires authentication to access the full Level-2 order book. All methods return typed promises, ensuring seamless integration in both JavaScript and TypeScript projects.
+
+<Tip>
+  Public market data endpoints can be called on a client instance created without credentials: `const client = new SpotClient();`
+</Tip>
+
+---
+
+## Announcements & Currencies
+
+<Accordion title="getAnnouncements(params?)">
+  Returns the latest platform announcements. By default this covers the past 30 days. Supports pagination and language filtering.
+
+  **Endpoint:** `GET api/v3/announcements` — Public
+
+  ```typescript
+  getAnnouncements(params?: GetAnnouncementsRequest): Promise<APISuccessResponse<Announcements>>
+  ```
+
+  <ParamField query="currentPage" type="number">
+    Page number (default: 1).
+  </ParamField>
+  <ParamField query="pageSize" type="number">
+    Items per page.
+  </ParamField>
+  <ParamField query="annType" type="string">
+    Announcement category filter (e.g. `"latest-announcements"`).
+  </ParamField>
+  <ParamField query="lang" type="string">
+    Language code (e.g. `"en_US"`).
+  </ParamField>
+  <ParamField query="startTime" type="number">
+    Start timestamp in milliseconds.
+  </ParamField>
+  <ParamField query="endTime" type="number">
+    End timestamp in milliseconds.
+  </ParamField>
+</Accordion>
+
+<Accordion title="getCurrency(params)">
+  Returns detailed information for a single currency: full name, precision, minimum deposit/withdrawal amounts, and all supported chains.
+
+  **Endpoint:** `GET api/v3/currencies/{currency}` — Public
+
+  ```typescript
+  getCurrency(params: { currency: string; chain?: string }): Promise<APISuccessResponse<CurrencyInfo>>
+  ```
+
+  <ParamField path="currency" type="string" required>
+    Currency ticker, e.g. `"BTC"`.
+  </ParamField>
+  <ParamField query="chain" type="string">
+    Filter chain info for a specific network (e.g. `"ETH"`).
+  </ParamField>
+</Accordion>
+
+<Accordion title="getCurrencies()">
+  Lists all currencies supported on KuCoin, including their trading availability status and chain configurations.
+
+  **Endpoint:** `GET api/v3/currencies` — Public
+
+  ```typescript
+  getCurrencies(): Promise<APISuccessResponse<CurrencyInfo[]>>
+  ```
+
+  ```typescript
+  const currencies = await client.getCurrencies();
+  console.log(`${currencies.data.length} currencies available`);
+  ```
+</Accordion>
+
+---
+
+## Symbols
+
+<Accordion title="getSymbol(params)">
+  Returns full trading-pair configuration for a single symbol — base/quote currencies, lot size, price precision, and trading status.
+
+  **Endpoint:** `GET api/v2/symbols/{symbol}` — Public
+
+  ```typescript
+  getSymbol(params: { symbol: string }): Promise<APISuccessResponse<SymbolInfo>>
+  ```
+
+  <ParamField path="symbol" type="string" required>
+    Trading pair identifier, e.g. `"BTC-USDT"`.
+  </ParamField>
+</Accordion>
+
+<Accordion title="getSymbols(params?)">
+  Lists all trading pairs. Optionally filter by market (e.g. `"USDS"`, `"BTC"`).
+
+  **Endpoint:** `GET api/v2/symbols` — Public
+
+  ```typescript
+  getSymbols(params?: { market?: string }): Promise<APISuccessResponse<SymbolInfo[]>>
+  ```
+
+  <ParamField query="market" type="string">
+    Market identifier to filter results (e.g. `"USDS"`).
+  </ParamField>
+
+  ```typescript
+  const symbols = await client.getSymbols({ market: 'USDS' });
+  console.log(symbols.data.map(s => s.symbol));
+  ```
+</Accordion>
+
+---
+
+## Tickers
+
+<Accordion title="getTicker(params)">
+  Returns Level-1 market data for a single symbol: best bid/ask prices and sizes, last trade price and size.
+
+  **Endpoint:** `GET api/v1/market/orderbook/level1` — Public
+
+  ```typescript
+  getTicker(params: { symbol: string }): Promise<APISuccessResponse<Ticker>>
+  ```
+
+  <ParamField query="symbol" type="string" required>
+    Trading pair, e.g. `"BTC-USDT"`.
+  </ParamField>
+</Accordion>
+
+<Accordion title="getTickers()">
+  Returns a market snapshot for every active trading pair, including 24-hour volume. The exchange refreshes this snapshot every 2 seconds.
+
+  **Endpoint:** `GET api/v1/market/allTickers` — Public
+
+  ```typescript
+  getTickers(): Promise<APISuccessResponse<AllTickers>>
+  ```
+
+  <CodeGroup>
+  ```typescript TypeScript
+  import { SpotClient } from 'kucoin-api';
+
+  const client = new SpotClient();
+
+  const tickers = await client.getTickers();
+  const btcTicker = tickers.data.ticker.find(t => t.symbol === 'BTC-USDT');
+  console.log('BTC-USDT last price:', btcTicker?.last);
+  ```
+
+  ```javascript JavaScript (CommonJS)
+  const { SpotClient } = require('kucoin-api');
+
+  const client = new SpotClient();
+
+  client.getTickers()
+    .then((response) => {
+      console.log(response);
+    })
+    .catch((error) => {
+      console.error(error);
+    });
+  ```
+  </CodeGroup>
+</Accordion>
+
+---
+
+## Trade Histories
+
+<Accordion title="getTradeHistories(params)">
+  Returns the last 100 executed trades for the specified symbol.
+
+  **Endpoint:** `GET api/v1/market/histories` — Public
+
+  ```typescript
+  getTradeHistories(params: { symbol: string }): Promise<APISuccessResponse<TradeHistory[]>>
+  ```
+
+  <ParamField query="symbol" type="string" required>
+    Trading pair, e.g. `"ETH-USDT"`.
+  </ParamField>
+</Accordion>
+
+<Accordion title="getKlines(params)">
+  Returns OHLCV (candlestick) data for a symbol. Data is grouped into the requested interval buckets and returned in ascending time order.
+
+  **Endpoint:** `GET api/v1/market/candles` — Public
+
+  ```typescript
+  getKlines(params: GetSpotKlinesRequest): Promise<APISuccessResponse<Kline[]>>
+  ```
+
+  <ParamField query="symbol" type="string" required>
+    Trading pair, e.g. `"BTC-USDT"`.
+  </ParamField>
+  <ParamField query="type" type="string" required>
+    Interval: `"1min"`, `"3min"`, `"5min"`, `"15min"`, `"30min"`, `"1hour"`, `"2hour"`, `"4hour"`, `"6hour"`, `"8hour"`, `"12hour"`, `"1day"`, `"1week"`, `"1month"`.
+  </ParamField>
+  <ParamField query="startAt" type="number">
+    Start timestamp in **seconds** (Unix epoch).
+  </ParamField>
+  <ParamField query="endAt" type="number">
+    End timestamp in **seconds** (Unix epoch).
+  </ParamField>
+
+  <CodeGroup>
+  ```typescript TypeScript
+  import { SpotClient } from 'kucoin-api';
+
+  const client = new SpotClient();
+
+  const now = Math.floor(Date.now() / 1000);
+  const oneDayAgo = now - 86400;
+
+  const klines = await client.getKlines({
+    symbol: 'BTC-USDT',
+    type: '1hour',
+    startAt: oneDayAgo,
+    endAt: now,
+  });
+
+  // Each element: [timestamp, open, close, high, low, volume, turnover]
+  console.log(klines.data);
+  ```
+
+  ```javascript JavaScript (CommonJS)
+  const { SpotClient } = require('kucoin-api');
+
+  const client = new SpotClient();
+
+  client.getKlines({
+    symbol: 'BTC-USDT',
+    type: '1hour',
+  })
+    .then((response) => {
+      console.log(response);
+    })
+    .catch((error) => {
+      console.error(error);
+    });
+  ```
+  </CodeGroup>
+
+  <Note>
+    Timestamps for klines are in **seconds**, not milliseconds. Each kline array element is ordered: `[time, open, close, high, low, volume, turnover]`.
+  </Note>
+</Accordion>
+
+---
+
+## Order Books
+
+<Accordion title="getOrderBookLevel20(params)">
+  Returns the top 20 price levels for bids and asks, aggregated by price. Suitable for most trading UIs.
+
+  **Endpoint:** `GET api/v1/market/orderbook/level2_20` — Public
+
+  ```typescript
+  getOrderBookLevel20(params: { symbol: string }): Promise<APISuccessResponse<OrderBookLevel>>
+  ```
+
+  <ParamField query="symbol" type="string" required>
+    Trading pair, e.g. `"BTC-USDT"`.
+  </ParamField>
+</Accordion>
+
+<Accordion title="getOrderBookLevel100(params)">
+  Returns the top 100 price levels for bids and asks. Provides deeper market visibility than Level-20.
+
+  **Endpoint:** `GET api/v1/market/orderbook/level2_100` — Public
+
+  ```typescript
+  getOrderBookLevel100(params: { symbol: string }): Promise<APISuccessResponse<OrderBookLevel>>
+  ```
+
+  <ParamField query="symbol" type="string" required>
+    Trading pair, e.g. `"ETH-USDT"`.
+  </ParamField>
+</Accordion>
+
+<Accordion title="getFullOrderBook(params)">
+  Returns the complete Level-2 order book (all price levels) for a symbol. Requires authentication.
+
+  **Endpoint:** `GET api/v3/market/orderbook/level2` — 🔒 Auth required
+
+  ```typescript
+  getFullOrderBook(params: { symbol: string }): Promise<APISuccessResponse<OrderBookLevel>>
+  ```
+
+  <ParamField query="symbol" type="string" required>
+    Trading pair, e.g. `"BTC-USDT"`.
+  </ParamField>
+</Accordion>
+
+---
+
+## Statistics & Markets
+
+<Accordion title="getFiatPrice(params?)">
+  Returns the fiat equivalent price (in USD by default) for all available currencies, or for specified ones.
+
+  **Endpoint:** `GET api/v1/prices` — Public
+
+  ```typescript
+  getFiatPrice(params?: { base?: string; currencies?: string }): Promise<any>
+  ```
+
+  <ParamField query="base" type="string">
+    Base fiat currency for conversion (e.g. `"USD"`, `"EUR"`).
+  </ParamField>
+  <ParamField query="currencies" type="string">
+    Comma-separated currency tickers to filter (e.g. `"BTC,ETH"`).
+  </ParamField>
+</Accordion>
+
+<Accordion title="getMarkets()">
+  Returns a list of all market identifiers available on KuCoin (e.g. `["USDS", "BTC", "ETH", "KCS"]`).
+
+  **Endpoint:** `GET api/v1/markets` — Public
+
+  ```typescript
+  getMarkets(): Promise<APISuccessResponse<string[]>>
+  ```
+</Accordion>
+
+<Accordion title="get24hrStats(params)">
+  Returns 24-hour rolling statistics for a trading pair: open, close, high, low, volume, and percentage change.
+
+  **Endpoint:** `GET api/v1/market/stats` — Public
+
+  ```typescript
+  get24hrStats(params: { symbol: string }): Promise<APISuccessResponse<Symbol24hrStats>>
+  ```
+
+  <ParamField query="symbol" type="string" required>
+    Trading pair, e.g. `"BTC-USDT"`.
+  </ParamField>
+
+  ```typescript
+  const stats = await client.get24hrStats({ symbol: 'BTC-USDT' });
+  console.log('24h change:', stats.data.changeRate);
+  console.log('24h volume:', stats.data.vol);
+  ```
+</Accordion>
+
+---
+
+## Call Auction
+
+<Accordion title="getCallAuctionInfo(params?)">
+  Returns call-auction data for a symbol during its pre-market phase: estimated transaction price, estimated quantity, and bid/ask price ranges.
+
+  **Endpoint:** `GET api/v1/market/callauctionData` — Public
+
+  ```typescript
+  getCallAuctionInfo(params: { symbol: string }): Promise<APISuccessResponse<CallAuctionInfo>>
+  ```
+
+  <ParamField query="symbol" type="string" required>
+    Trading pair currently in call-auction phase.
+  </ParamField>
+</Accordion>
+
+<Accordion title="getCallAuctionPartOrderBook(params?)">
+  Returns a partial Level-2 order book snapshot (top 20 or top 100 levels) during the call-auction phase.
+
+  **Endpoint:** `GET api/v1/market/orderbook/callauction/level2_{size}` — Public
+
+  ```typescript
+  getCallAuctionPartOrderBook(params: { symbol: string; size: 20 | 100 }): Promise<APISuccessResponse<OrderBookLevel>>
+  ```
+
+  <ParamField query="symbol" type="string" required>
+    Trading pair in the call-auction phase.
+  </ParamField>
+  <ParamField query="size" type="number" required>
+    Depth level: `20` or `100`.
+  </ParamField>
+</Accordion>

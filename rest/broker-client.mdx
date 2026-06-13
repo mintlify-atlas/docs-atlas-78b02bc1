@@ -1,0 +1,308 @@
+---
+title: "BrokerClient: Broker & Sub-Account Management"
+sidebarTitle: "BrokerClient"
+description: "Guide to BrokerClient — KuCoin's Node.js SDK class for ND broker operations: sub-account creation, API key management, transfers, deposit/withdrawal tracking, and rebate downloads."
+---
+
+`BrokerClient` is the dedicated REST client for KuCoin's Non-Disclosure (ND) Broker API. It lets broker partners programmatically create and manage sub-accounts under their broker umbrella, issue and rotate API keys for those sub-accounts, move funds between the broker master account and its sub-accounts, track deposit and withdrawal activity, download rebate reports, and submit fast API withdrawals. All endpoints sit under the broker-specific path prefix and require broker-grade API credentials.
+
+<Warning>
+  The Broker API requires a dedicated broker API key issued by KuCoin. Standard account API keys will not work. Contact KuCoin to apply for broker access. All requests are routed to `https://api.kucoin.com` with the `/api/v1/broker/nd/` path prefix.
+</Warning>
+
+## Installation
+
+```bash
+npm install kucoin-api
+```
+
+## Initialization
+
+```typescript
+import { BrokerClient } from 'kucoin-api';
+
+const client = new BrokerClient({
+  apiKey: process.env.KUCOIN_BROKER_API_KEY,
+  apiSecret: process.env.KUCOIN_BROKER_API_SECRET,
+  apiPassphrase: process.env.KUCOIN_BROKER_API_PASSPHRASE,
+});
+```
+
+<Note>
+  Every `BrokerClient` method is authenticated. There are no public endpoints in the Broker API — always initialise the client with your broker credentials.
+</Note>
+
+## Feature Overview
+
+<CardGroup cols={2}>
+  <Card title="Broker Info" icon="circle-info">
+    Query the basic profile of your broker account, including name, status, and any attached metadata returned by KuCoin.
+  </Card>
+  <Card title="Sub-Account Management" icon="users">
+    Create uniquely named sub-accounts under your broker umbrella and retrieve the full paginated list of all existing sub-accounts.
+  </Card>
+  <Card title="Sub-Account API Keys" icon="key">
+    Issue, query, update, and revoke API keys for individual sub-accounts. Each key can have up to 20 IP whitelist entries and scoped permissions.
+  </Card>
+  <Card title="Transfers" icon="arrows-left-right">
+    Move funds between the broker master account and any sub-account (or vice versa), and retrieve the status of any historical transfer by its order ID.
+  </Card>
+  <Card title="Deposits & Withdrawals" icon="money-bill-transfer">
+    List deposit records for all sub-accounts, look up a single deposit by currency and transaction hash, retrieve a withdrawal record by its ID, and submit fast API withdrawals.
+  </Card>
+  <Card title="Rebate Reports" icon="file-arrow-down">
+    Download broker rebate data as a CSV file. The API returns a time-limited URL valid for 24 hours; the maximum date range per query is 6 months.
+  </Card>
+</CardGroup>
+
+## Usage Examples
+
+### Broker Account Info
+
+```typescript
+import { BrokerClient } from 'kucoin-api';
+
+const client = new BrokerClient({
+  apiKey: process.env.KUCOIN_BROKER_API_KEY,
+  apiSecret: process.env.KUCOIN_BROKER_API_SECRET,
+  apiPassphrase: process.env.KUCOIN_BROKER_API_PASSPHRASE,
+});
+
+// Retrieve basic broker account information
+const brokerInfo = await client.getBrokerInfo({});
+console.log('Broker info:', JSON.stringify(brokerInfo, null, 2));
+```
+
+### Sub-Account Management
+
+```typescript
+// Create a new sub-account
+// Note: account names are globally unique — use a prefix to avoid collisions
+const newSub = await client.createSubAccount({
+  accountName: 'mybroker_trader_001',
+});
+console.log('Created sub-account UID:', newSub.data.uid);
+
+// List all sub-accounts (paginated, default page size = 20, max = 100)
+const subAccounts = await client.getSubAccounts({
+  pageSize: 50,
+  currentPage: 1,
+});
+console.log(`Total sub-accounts: ${subAccounts.data.items.length}`);
+
+// Filter by a specific UID
+const specificSub = await client.getSubAccounts({
+  uid: 'your_sub_uid',
+});
+```
+
+### Sub-Account API Keys
+
+<CodeGroup>
+```typescript Create API Key
+// Create an API key for a sub-account
+// Permissions: General, Spot, Margin, Futures, InnerTransfer, Transfer, Earn
+// Label must be 4–32 characters; up to 20 IP whitelist entries
+const newKey = await client.createSubAccountApi({
+  uid: 'your_sub_uid',
+  passphrase: 'SubKeyPassphrase!',
+  remark: 'Trading bot key',
+  permission: 'Spot,Futures',
+  ipWhitelist: '203.0.113.1,198.51.100.4',
+});
+console.log('New API key:', newKey.data.apiKey);
+```
+
+```typescript Query & Update
+// List all API keys for a sub-account
+const keys = await client.getSubAccountApis({
+  uid: 'your_sub_uid',
+});
+
+// Modify an existing key (change permissions or IP whitelist)
+const updated = await client.updateSubAccountApi({
+  uid: 'your_sub_uid',
+  apiKey: 'existing_api_key',
+  passphrase: 'SubKeyPassphrase!',
+  permission: 'Spot,Margin',
+  ipWhitelist: '203.0.113.1',
+  label: 'Updated label',
+});
+```
+
+```typescript Delete API Key
+// Revoke a sub-account API key
+await client.deleteSubAccountApi({
+  uid: 'your_sub_uid',
+  apiKey: 'key_to_revoke',
+  passphrase: 'SubKeyPassphrase!',
+});
+```
+</CodeGroup>
+
+### Transfers
+
+```typescript
+// Transfer USDT from broker master (MAIN) to sub-account (TRADE)
+// direction: 'OUT' = broker → sub, 'IN' = sub → broker
+const transferOut = await client.submitTransfer({
+  currency: 'USDT',
+  amount: '100',
+  direction: 'OUT',
+  accountType: 'MAIN',       // broker master account type
+  subAccountType: 'TRADE',   // sub-account destination type
+  clientOid: 'unique_transfer_id_001',
+  uid: 'your_sub_uid',
+});
+console.log('Transfer order ID:', transferOut.data.orderId);
+
+// Transfer USDT back from sub-account (TRADE) to broker master (MAIN)
+const transferIn = await client.submitTransfer({
+  currency: 'USDT',
+  amount: '50',
+  direction: 'IN',
+  accountType: 'MAIN',
+  subAccountType: 'TRADE',
+  clientOid: 'unique_transfer_id_002',
+  uid: 'your_sub_uid',
+});
+
+// Check transfer status by order ID
+const transferStatus = await client.getTransferHistory({
+  orderId: transferOut.data.orderId,
+});
+console.log('Transfer status:', transferStatus.data.status);
+```
+
+<Note>
+  Supported `accountType` / `subAccountType` values are: `MAIN` (funding), `TRADE` (spot trading), `CONTRACT` (futures), `MARGIN` (cross margin), and `ISOLATED` (isolated margin).
+</Note>
+
+### Deposit Tracking
+
+```typescript
+// List all sub-account deposits (defaults to 1000 records, max 1000)
+const deposits = await client.getDeposits({
+  currency: 'USDT',
+  status: 'SUCCESS',
+  pageSize: 100,
+});
+
+// Look up a single deposit by currency + on-chain transaction hash
+const deposit = await client.getDeposit({
+  currency: 'BTC',
+  hash: 'on_chain_tx_hash_here',
+});
+console.log('Deposit status:', deposit.data.status);
+```
+
+Possible deposit statuses returned by the API:
+
+| Status | Description |
+|--------|-------------|
+| `PROCESSING` | Transaction being confirmed |
+| `SUCCESS` | Funds credited |
+| `FAILURE` | Transaction failed |
+| `PRE_SUCCESS` | Funds credited ahead of final confirmation |
+| `WAIT_TRM_MGT` | Under compliance verification |
+| `ROLLBACKING` | Deposit being reversed |
+| `WAIT_RISK_MGT` | Under risk verification |
+
+### Withdrawal Tracking
+
+```typescript
+// Retrieve a sub-account withdrawal record by withdrawal ID
+const withdrawal = await client.getWithdrawal({
+  withdrawalId: 'your_withdrawal_id',
+});
+console.log('Withdrawal status:', withdrawal.data.status);
+```
+
+### Fast API Withdrawal
+
+```typescript
+// Submit a fast API withdrawal for a sub-account
+// An initial call returns 2FA factors; resubmit with validation to complete
+const fastWithdrawal = await client.applyFastWithdrawal({
+  currency: 'USDT',
+  address: '0xRecipientAddress',
+  amount: '50',
+  chain: 'ERC20',
+  uid: 'your_sub_uid',
+  // Include 2FA fields on the resubmission step
+});
+```
+
+### Rebate Download
+
+```typescript
+// Download broker rebate data as a CSV file URL
+// tradeType: '1' = Spot, '2' = Futures
+// Maximum range: 6 months; URL valid for 24 hours
+const rebate = await client.getBrokerRebate({
+  begin: '20240101',
+  end: '20240630',
+  tradeType: '1',
+});
+console.log('Download URL:', rebate.data.url);
+```
+
+## Full Method Reference
+
+<Accordion title="Broker Account">
+  | Method | HTTP | Endpoint | Description |
+  |--------|------|----------|-------------|
+  | `getBrokerInfo()` | GET | `api/v1/broker/nd/info` | Query broker account profile |
+</Accordion>
+
+<Accordion title="Sub-Accounts">
+  | Method | HTTP | Endpoint | Description |
+  |--------|------|----------|-------------|
+  | `createSubAccount()` | POST | `api/v1/broker/nd/account` | Create a new sub-account |
+  | `getSubAccounts()` | GET | `api/v1/broker/nd/account` | List paginated sub-accounts |
+</Accordion>
+
+<Accordion title="Sub-Account API Keys">
+  | Method | HTTP | Endpoint | Description |
+  |--------|------|----------|-------------|
+  | `createSubAccountApi()` | POST | `api/v1/broker/nd/account/apikey` | Issue a new sub-account API key |
+  | `getSubAccountApis()` | GET | `api/v1/broker/nd/account/apikey` | List API keys for a sub-account |
+  | `updateSubAccountApi()` | POST | `api/v1/broker/nd/account/update-apikey` | Modify permissions / whitelist |
+  | `deleteSubAccountApi()` | DELETE | `api/v1/broker/nd/account/apikey` | Revoke an API key |
+</Accordion>
+
+<Accordion title="Transfers">
+  | Method | HTTP | Endpoint | Description |
+  |--------|------|----------|-------------|
+  | `submitTransfer()` | POST | `api/v1/broker/nd/transfer` | Transfer between broker and sub |
+  | `getTransferHistory()` | GET | `api/v3/broker/nd/transfer/detail` | Transfer status by order ID |
+</Accordion>
+
+<Accordion title="Deposits & Withdrawals">
+  | Method | HTTP | Endpoint | Description |
+  |--------|------|----------|-------------|
+  | `getDeposits()` | GET | `api/v1/asset/ndbroker/deposit/list` | List sub-account deposits |
+  | `getDeposit()` | GET | `api/v3/broker/nd/deposit/detail` | Single deposit by hash |
+  | `getWithdrawal()` | GET | `api/v3/broker/nd/withdraw/detail` | Single withdrawal by ID |
+  | `applyFastWithdrawal()` | POST | `api/v2/broker/withdrawal` | Submit fast API withdrawal |
+</Accordion>
+
+<Accordion title="Rebates">
+  | Method | HTTP | Endpoint | Description |
+  |--------|------|----------|-------------|
+  | `getBrokerRebate()` | GET | `api/v1/broker/nd/rebase/download` | Download rebate CSV (1-day URL) |
+</Accordion>
+
+## Related Pages
+
+<CardGroup cols={2}>
+  <Card title="SpotClient" href="/rest/spot-client">
+    Standard spot and margin trading, sub-account management for non-broker accounts.
+  </Card>
+  <Card title="FuturesClient" href="/rest/futures-client">
+    Futures contracts, positions, funding rates, and account transfers.
+  </Card>
+  <Card title="UnifiedAPIClient" href="/rest/unified-client">
+    KuCoin PRO unified account for cross-product trading.
+  </Card>
+</CardGroup>

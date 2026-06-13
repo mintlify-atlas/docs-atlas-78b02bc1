@@ -1,0 +1,116 @@
+{
+  "projectType": "sdk-library",
+  "projectName": "KuCoin API (Node.js SDK)",
+  "projectDescription": "A complete Node.js/TypeScript SDK for KuCoin's REST APIs and WebSockets, supporting Spot, Futures, Broker, and Unified trading with full TypeScript types and browser compatibility.",
+  "theme": "luma",
+  "primaryColor": "#0d152d",
+  "lightColor": "#848c94",
+  "darkColor": "#c9cacf",
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Documentation",
+        "groups": [
+          {
+            "group": "Get Started",
+            "pages": [
+              "introduction",
+              "quickstart",
+              "authentication"
+            ]
+          },
+          {
+            "group": "REST Clients",
+            "pages": [
+              "rest/spot-client",
+              "rest/futures-client",
+              "rest/broker-client",
+              "rest/unified-client"
+            ]
+          },
+          {
+            "group": "WebSockets",
+            "pages": [
+              "websockets/overview",
+              "websockets/public-streams",
+              "websockets/private-streams",
+              "websockets/websocket-api"
+            ]
+          },
+          {
+            "group": "Guides",
+            "pages": [
+              "guides/error-handling",
+              "guides/logging",
+              "guides/regional-endpoints",
+              "guides/browser-usage"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "API Reference",
+        "groups": [
+          {
+            "group": "SpotClient",
+            "pages": [
+              "api/spot/account",
+              "api/spot/market-data",
+              "api/spot/trading",
+              "api/spot/margin",
+              "api/spot/funding"
+            ]
+          },
+          {
+            "group": "FuturesClient",
+            "pages": [
+              "api/futures/market-data",
+              "api/futures/trading",
+              "api/futures/positions",
+              "api/futures/funding"
+            ]
+          },
+          {
+            "group": "WebsocketAPIClient",
+            "pages": [
+              "api/websocket-api/spot-orders",
+              "api/websocket-api/futures-orders"
+            ]
+          },
+          {
+            "group": "UnifiedAPIClient",
+            "pages": [
+              "api/unified/overview"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "keyFeatures": [
+    "Dedicated REST clients for Spot, Futures, Broker, and Unified trading",
+    "Full TypeScript support with strongly-typed request and response objects",
+    "Unified WebSocket client with automatic reconnection and resubscription",
+    "WebSocket API client for REST-like order placement over WebSocket",
+    "Browser-compatible HMAC signing via Web Crypto API",
+    "Support for KuCoin Global, EU, and AU regions",
+    "ESM and CJS dual-module output",
+    "Proxy support via axios integration",
+    "Customisable logging interface",
+    "Heavy automated end-to-end testing"
+  ],
+  "publicApiSurface": [
+    "SpotClient",
+    "FuturesClient",
+    "BrokerClient",
+    "UnifiedAPIClient",
+    "WebsocketClient",
+    "WebsocketAPIClient",
+    "DefaultLogger",
+    "WS_KEY_MAP",
+    "WsTopicRequest",
+    "RestClientOptions",
+    "WSClientConfigurableOptions",
+    "REST_CLIENT_TYPE_ENUM"
+  ]
+}

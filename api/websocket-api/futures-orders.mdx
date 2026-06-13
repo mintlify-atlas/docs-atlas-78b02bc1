@@ -1,0 +1,425 @@
+---
+title: "WebsocketAPIClient Futures Order Methods Reference"
+sidebarTitle: "Futures Orders"
+description: "Place, cancel, and batch-manage KuCoin perpetual futures orders over WebSocket with low latency using the WebsocketAPIClient in the kucoin-api SDK."
+---
+
+The `WebsocketAPIClient` provides four futures-specific methods that route all requests through KuCoin's WebSocket API (`wsApiFuturesV1`) rather than REST. This means lower round-trip latency, persistent connections, and automatic reconnection — with the same ergonomic Promise-based interface you'd expect from a REST client. All futures methods target the `futures.*` WS API operation namespace and default to the `WS_KEY_MAP.wsApiFuturesV1` connection.
+
+## Initialization
+
+```typescript
+import { WebsocketAPIClient } from 'kucoin-api';
+
+const client = new WebsocketAPIClient({
+  apiKey: 'your-api-key',
+  apiSecret: 'your-api-secret',
+  apiPassphrase: 'your-api-passphrase',
+});
+```
+
+<Note>
+  Set `testnet: true` in the constructor options to connect to the KuCoin sandbox/testnet. Do not use a custom `wsKey` for testnet routing.
+</Note>
+
+---
+
+## The `wsKey` Parameter
+
+Each futures method accepts an optional `wsKey: WSAPIWsKey` parameter. When omitted, the method uses `WS_KEY_MAP.wsApiFuturesV1` — the standard futures WebSocket API endpoint. Supply a custom `wsKey` only if you want to route over an alternative supported endpoint (for example, a secondary domain).
+
+```typescript
+import { WS_KEY_MAP, WebsocketAPIClient } from 'kucoin-api';
+
+// Explicit wsKey (optional — this is the default for futures methods)
+const response = await client.submitFuturesOrder(params, WS_KEY_MAP.wsApiFuturesV1);
+```
+
+---
+
+## Futures Order Methods
+
+### `submitFuturesOrder`
+
+Submit a single perpetual futures order.
+
+```typescript
+submitFuturesOrder(
+  params: Order,
+  wsKey?: WSAPIWsKey,
+): Promise<WSAPIResponse<WSAPIOrderResponse>>
+```
+
+<Accordion title="Order parameters">
+  <ParamField body="clientOid" type="string" required>
+    Unique client-generated order ID (UUID recommended).
+  </ParamField>
+  <ParamField body="side" type="'buy' | 'sell'" required>
+    Order side.
+  </ParamField>
+  <ParamField body="symbol" type="string" required>
+    Futures contract symbol, e.g. `'XBTUSDTM'`.
+  </ParamField>
+  <ParamField body="type" type="'limit' | 'market'">
+    Order type. Defaults to `'limit'`.
+  </ParamField>
+  <ParamField body="marginMode" type="'ISOLATED' | 'CROSS'">
+    Margin mode for the position.
+  </ParamField>
+  <ParamField body="price" type="string">
+    Required for limit orders.
+  </ParamField>
+  <ParamField body="size" type="number">
+    Order quantity in lots (integer).
+  </ParamField>
+  <ParamField body="qty" type="string">
+    Order quantity as a string (alternative to `size`).
+  </ParamField>
+  <ParamField body="valueQty" type="string">
+    Order quantity in quote currency value.
+  </ParamField>
+  <ParamField body="leverage" type="number">
+    Leverage multiplier (e.g. `10` for 10×).
+  </ParamField>
+  <ParamField body="positionSide" type="'BOTH' | 'LONG' | 'SHORT'">
+    Required when using hedge (two-way) position mode. `'BOTH'` for one-way mode.
+  </ParamField>
+  <ParamField body="timeInForce" type="'GTC' | 'IOC' | 'RPI'">
+    Time-in-force. `'RPI'` (Retail Price Improvement) is available for futures as of 2025-01-02.
+  </ParamField>
+  <ParamField body="reduceOnly" type="boolean">
+    If `true`, the order can only reduce an existing position.
+  </ParamField>
+  <ParamField body="closeOrder" type="boolean">
+    If `true`, closes the position for the given symbol when filled.
+  </ParamField>
+  <ParamField body="forceHold" type="boolean">
+    If `true`, forces the order to be held even if the position is being closed.
+  </ParamField>
+  <ParamField body="postOnly" type="boolean">
+    Ensures the order is added to the book without immediate matching.
+  </ParamField>
+  <ParamField body="hidden" type="boolean">
+    Hides the order from the order book.
+  </ParamField>
+  <ParamField body="iceberg" type="boolean">
+    Shows only `visibleSize` in the order book.
+  </ParamField>
+  <ParamField body="visibleSize" type="string">
+    Visible quantity for iceberg orders.
+  </ParamField>
+  <ParamField body="stop" type="'down' | 'up'">
+    Stop trigger direction for stop orders.
+  </ParamField>
+  <ParamField body="stopPriceType" type="'TP' | 'MP' | 'IP'">
+    Stop price type: Trade Price, Mark Price, or Index Price.
+  </ParamField>
+  <ParamField body="stopPrice" type="string">
+    Trigger price for stop orders.
+  </ParamField>
+  <ParamField body="stp" type="'CN' | 'CO' | 'CB'">
+    Self-Trade Prevention strategy.
+  </ParamField>
+  <ParamField body="remark" type="string">
+    Optional order remark.
+  </ParamField>
+</Accordion>
+
+<Accordion title="WSAPIOrderResponse fields">
+  <ResponseField name="orderId" type="string">
+    Server-assigned order ID.
+  </ResponseField>
+  <ResponseField name="clientOid" type="string">
+    The client order ID provided in the request.
+  </ResponseField>
+</Accordion>
+
+<CodeGroup>
+```typescript TypeScript
+import { WebsocketAPIClient } from 'kucoin-api';
+
+const client = new WebsocketAPIClient({
+  apiKey: 'your-api-key',
+  apiSecret: 'your-api-secret',
+  apiPassphrase: 'your-api-passphrase',
+});
+
+const response = await client.submitFuturesOrder({
+  clientOid: 'futures-' + Date.now(),
+  side: 'buy',
+  symbol: 'XBTUSDTM',
+  marginMode: 'CROSS',
+  type: 'limit',
+  price: '50000',
+  qty: '0.01',
+  leverage: 10,
+  positionSide: 'LONG', // required for hedge/two-way mode
+});
+
+console.log('Order ID:', response.data.orderId);
+```
+
+```javascript JavaScript (CommonJS)
+const { WebsocketAPIClient } = require('kucoin-api');
+
+const client = new WebsocketAPIClient({
+  apiKey: 'your-api-key',
+  apiSecret: 'your-api-secret',
+  apiPassphrase: 'your-api-passphrase',
+});
+
+client.submitFuturesOrder({
+  clientOid: 'futures-' + Date.now(),
+  side: 'buy',
+  symbol: 'XBTUSDTM',
+  marginMode: 'CROSS',
+  type: 'limit',
+  price: '50000',
+  qty: '0.01',
+  leverage: 10,
+})
+  .then((response) => {
+    console.log(response);
+  })
+  .catch((error) => {
+    console.error(error);
+  });
+```
+</CodeGroup>
+
+---
+
+### `cancelFuturesOrder`
+
+Cancel a single open futures order by server order ID or by client order ID + symbol.
+
+```typescript
+cancelFuturesOrder(
+  params: { orderId: string } | { clientOid: string; symbol: string },
+  wsKey?: WSAPIWsKey,
+): Promise<WSAPIResponse<{ cancelledOrderIds: string[] } | { clientOid: string }>>
+```
+
+<Accordion title="Request parameters">
+  <ParamField body="orderId" type="string">
+    Server-assigned order ID. Use this form when you have the server ID.
+  </ParamField>
+  <ParamField body="clientOid" type="string">
+    Client order ID. Must be paired with `symbol`.
+  </ParamField>
+  <ParamField body="symbol" type="string">
+    Futures contract symbol. Required when using `clientOid`.
+  </ParamField>
+</Accordion>
+
+<Accordion title="Response data">
+  <ResponseField name="cancelledOrderIds" type="string[]">
+    Array of cancelled server order IDs. Present when `orderId` was provided.
+  </ResponseField>
+  <ResponseField name="clientOid" type="string">
+    The client order ID. Present when `clientOid` was provided.
+  </ResponseField>
+</Accordion>
+
+<CodeGroup>
+```typescript Cancel by orderId
+// Cancel using the server-assigned orderId
+const cancel = await client.cancelFuturesOrder({
+  orderId: '358196976308797441',
+});
+console.log('Cancelled IDs:', cancel.data.cancelledOrderIds);
+```
+
+```typescript Cancel by clientOid
+// Cancel using client order ID + symbol
+const cancel = await client.cancelFuturesOrder({
+  clientOid: 'futures-1719000000000',
+  symbol: 'XBTUSDTM',
+});
+console.log('Client OID:', cancel.data.clientOid);
+```
+</CodeGroup>
+
+---
+
+### `submitMultipleFuturesOrders`
+
+Submit up to the exchange's batch limit of futures orders in a single WebSocket request.
+
+```typescript
+submitMultipleFuturesOrders(
+  params: Order[],
+  wsKey?: WSAPIWsKey,
+): Promise<WSAPIResponse<SubmitMultipleOrdersFuturesResponse[]>>
+```
+
+The `params` argument is an array of `Order` objects (same type as `submitFuturesOrder`). Each entry in the response array corresponds to the order at the same index in the request.
+
+<Accordion title="SubmitMultipleOrdersFuturesResponse fields (per order)">
+  <ResponseField name="orderId" type="string">
+    Server-assigned order ID.
+  </ResponseField>
+  <ResponseField name="clientOid" type="string">
+    Client order ID.
+  </ResponseField>
+  <ResponseField name="symbol" type="string">
+    Futures contract symbol.
+  </ResponseField>
+  <ResponseField name="code" type="string">
+    Result code for this individual order. `'200000'` indicates success.
+  </ResponseField>
+  <ResponseField name="msg" type="string">
+    Error message if this individual order failed.
+  </ResponseField>
+</Accordion>
+
+```typescript
+const batchResponse = await client.submitMultipleFuturesOrders([
+  {
+    clientOid: 'batch-1-' + Date.now(),
+    side: 'buy',
+    symbol: 'XBTUSDTM',
+    marginMode: 'CROSS',
+    type: 'limit',
+    price: '48000',
+    qty: '0.01',
+    leverage: 10,
+    positionSide: 'LONG',
+  },
+  {
+    clientOid: 'batch-2-' + Date.now(),
+    side: 'buy',
+    symbol: 'XBTUSDTM',
+    marginMode: 'CROSS',
+    type: 'limit',
+    price: '47500',
+    qty: '0.01',
+    leverage: 10,
+    positionSide: 'LONG',
+  },
+]);
+
+for (const order of batchResponse.data) {
+  if (order.code === '200000') {
+    console.log('Order placed:', order.orderId);
+  } else {
+    console.error('Order failed:', order.clientOid, order.msg);
+  }
+}
+```
+
+<Tip>
+  Check each individual order's `code` and `msg` in the response array — a partial batch failure (some orders rejected, some accepted) still returns an outer `code: '200000'`.
+</Tip>
+
+---
+
+### `cancelMultipleFuturesOrders`
+
+Cancel multiple open futures orders in a single WebSocket request. Accepts either a list of server order IDs or a list of `{ symbol, clientOid }` pairs.
+
+```typescript
+cancelMultipleFuturesOrders(
+  params: BatchCancelOrdersRequest,
+  wsKey?: WSAPIWsKey,
+): Promise<WSAPIResponse<BatchCancelOrderResult[]>>
+```
+
+<Accordion title="BatchCancelOrdersRequest parameters">
+  <ParamField body="orderIdsList" type="string[]">
+    Array of server-assigned order IDs to cancel.
+  </ParamField>
+  <ParamField body="clientOidsList" type="object[]">
+    Array of `{ symbol: string; clientOid: string }` objects to cancel by client order ID.
+  </ParamField>
+</Accordion>
+
+<Accordion title="BatchCancelOrderResult fields (per order)">
+  <ResponseField name="orderId" type="string | null">
+    Server order ID (null if the order could not be found).
+  </ResponseField>
+  <ResponseField name="clientOid" type="string | null">
+    Client order ID (null if not applicable).
+  </ResponseField>
+  <ResponseField name="code" type="string">
+    Result code for this cancellation. `'200000'` indicates success.
+  </ResponseField>
+  <ResponseField name="msg" type="string">
+    Error message if this individual cancellation failed.
+  </ResponseField>
+</Accordion>
+
+<CodeGroup>
+```typescript Cancel by orderIdsList
+const cancelResult = await client.cancelMultipleFuturesOrders({
+  orderIdsList: ['order-id-1', 'order-id-2', 'order-id-3'],
+});
+
+for (const result of cancelResult.data) {
+  console.log(result.orderId, result.code, result.msg);
+}
+```
+
+```typescript Cancel by clientOidsList
+const cancelResult = await client.cancelMultipleFuturesOrders({
+  clientOidsList: [
+    { symbol: 'XBTUSDTM', clientOid: 'my-order-oid-1' },
+    { symbol: 'XBTUSDTM', clientOid: 'my-order-oid-2' },
+  ],
+});
+
+for (const result of cancelResult.data) {
+  console.log(result.clientOid, result.code);
+}
+```
+</CodeGroup>
+
+---
+
+## Common Response Envelope
+
+All methods return a `WSAPIResponse<T>` wrapper:
+
+<Accordion title="WSAPIResponse fields">
+  <ResponseField name="id" type="string">
+    Auto-generated request correlation ID.
+  </ResponseField>
+  <ResponseField name="op" type="string">
+    The WS API operation executed (e.g. `'futures.order'`).
+  </ResponseField>
+  <ResponseField name="code" type="string">
+    `'200000'` on success; an error code string on failure.
+  </ResponseField>
+  <ResponseField name="msg" type="string">
+    Human-readable error message (only present on failure).
+  </ResponseField>
+  <ResponseField name="data" type="T">
+    Method-specific response payload.
+  </ResponseField>
+  <ResponseField name="inTime" type="number">
+    Gateway request receipt time (milliseconds).
+  </ResponseField>
+  <ResponseField name="outTime" type="number">
+    Gateway response dispatch time (milliseconds).
+  </ResponseField>
+  <ResponseField name="rateLimit" type="object">
+    Optional rate-limit metadata: `{ limit, reset, remaining }`.
+  </ResponseField>
+  <ResponseField name="wsKey" type="string">
+    The WebSocket key used for this request.
+  </ResponseField>
+  <ResponseField name="isWSAPIResponse" type="boolean">
+    Always `true` for WS API responses.
+  </ResponseField>
+</Accordion>
+
+---
+
+## Method Summary
+
+| Method | WS Operation | Request Type | Response Data |
+|---|---|---|---|
+| `submitFuturesOrder` | `futures.order` | `Order` | `WSAPIOrderResponse` |
+| `cancelFuturesOrder` | `futures.cancel` | `{ orderId }` or `{ clientOid, symbol }` | `{ cancelledOrderIds[] }` or `{ clientOid }` |
+| `submitMultipleFuturesOrders` | `futures.multi_order` | `Order[]` | `SubmitMultipleOrdersFuturesResponse[]` |
+| `cancelMultipleFuturesOrders` | `futures.multi_cancel` | `BatchCancelOrdersRequest` | `BatchCancelOrderResult[]` |

@@ -1,20 +1,97 @@
 ---
-title: "Introduction"
-description: "Welcome to your project"
+title: "KuCoin API: Node.js & TypeScript SDK"
+sidebarTitle: "Home"
+description: "Complete Node.js/TypeScript SDK for KuCoin REST APIs and WebSockets. Supports Spot, Futures, Broker, and Unified trading with full TypeScript types."
 ---
 
-Write a short description of your product here. What it does, who it's for, and what they can accomplish with it.
+The KuCoin API SDK is a robust, production-ready Node.js library for integrating with KuCoin's full trading platform. It provides dedicated REST clients for Spot, Futures, Broker, and Unified trading, plus a powerful WebSocket client with automatic reconnection — all with complete TypeScript support and browser compatibility.
+
+<CardGroup cols={2}>
+  <Card title="Quickstart" icon="rocket" href="/quickstart">
+    Get up and running in minutes with your first API call
+  </Card>
+  <Card title="Authentication" icon="key" href="/authentication">
+    Set up API keys and configure your credentials
+  </Card>
+  <Card title="REST Clients" icon="server" href="/rest/spot-client">
+    Explore Spot, Futures, Broker, and Unified REST clients
+  </Card>
+  <Card title="WebSockets" icon="bolt" href="/websockets/overview">
+    Real-time market data and private account streams
+  </Card>
+</CardGroup>
+
+## What's included
+
+The SDK ships five primary classes covering every KuCoin product:
+
+<CardGroup cols={2}>
+  <Card title="SpotClient" icon="chart-line" href="/rest/spot-client">
+    Spot trading, margin, deposits, withdrawals, and sub-accounts
+  </Card>
+  <Card title="FuturesClient" icon="chart-candlestick" href="/rest/futures-client">
+    Futures order management, positions, and funding rates
+  </Card>
+  <Card title="BrokerClient" icon="building" href="/rest/broker-client">
+    Broker rebate management and sub-account operations
+  </Card>
+  <Card title="UnifiedAPIClient" icon="layer-group" href="/rest/unified-client">
+    Unified Trading Account (UTA/PRO) for cross-product access
+  </Card>
+  <Card title="WebsocketClient" icon="wifi" href="/websockets/overview">
+    Event-driven streaming for market data and private events
+  </Card>
+  <Card title="WebsocketAPIClient" icon="arrow-right-arrow-left" href="/websockets/websocket-api">
+    REST-like order placement over the WebSocket API
+  </Card>
+</CardGroup>
+
+## Key features
+
+<CardGroup cols={2}>
+  <Card title="Full TypeScript Support" icon="code">
+    Strongly-typed request and response objects for every endpoint
+  </Card>
+  <Card title="Auto Reconnect" icon="rotate">
+    WebSocket client automatically reconnects and resubscribes on disconnect
+  </Card>
+  <Card title="Multi-Region" icon="globe" href="/guides/regional-endpoints">
+    Support for KuCoin Global, EU, and AU regional endpoints
+  </Card>
+  <Card title="Browser Compatible" icon="window" href="/guides/browser-usage">
+    Works in browser environments via Web Crypto API HMAC signing
+  </Card>
+</CardGroup>
+
+## Installation
+
+<CodeGroup>
+```bash npm
+npm install kucoin-api
+```
+```bash yarn
+yarn add kucoin-api
+```
+```bash pnpm
+pnpm add kucoin-api
+```
+</CodeGroup>
+
+## Quick example
+
+```typescript
+import { SpotClient } from 'kucoin-api';
+
+const client = new SpotClient({
+  apiKey: 'your-api-key',
+  apiSecret: 'your-api-secret',
+  apiPassphrase: 'your-api-passphrase',
+});
+
+const tickers = await client.getTickers();
+console.log(tickers.data);
+```
 
 <Tip>
-  Ready to make this your own? Start by editing this page. Update your `docs.json` file to customize your site. Then fill out the [Quickstart](/quickstart) page.
+  Need help? Join the [Node.js Algo Traders](https://t.me/nodetraders) Telegram community for real-time support and collaboration.
 </Tip>
-
-<Card title="Quickstart" icon="rocket" href="/quickstart">
-  This card links to the quickstart page in your project.
-</Card>
-<Card title="Components" icon="puzzle-piece" href="https://mintlify.com/docs/components">
-  Add cards, callouts, steps, tabs, and more to design and structure your pages.
-</Card>
-<Card title="Settings" icon="gear" href="https://mintlify.com/docs/organize/settings">
-  Set your site name, branding, and navigation in the `docs.json` file.
-</Card>

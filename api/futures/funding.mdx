@@ -1,0 +1,383 @@
+---
+title: "FuturesClient Funding Rates & Account Balance"
+sidebarTitle: "Funding"
+description: "Query current and historical funding rates, retrieve futures account balances and sub-balances, and manage fund transfers in and out of the futures account."
+---
+
+The `FuturesClient` provides methods for working with funding rates and account financials on KuCoin Futures. You can fetch the current funding rate for any contract, browse historical rates by time window, review your personal funding fee history, check your account balance and sub-account balances, paginate ledger transactions, and initiate or query fund transfers between your main, trade, and futures wallets. Most of these endpoints require authentication.
+
+---
+
+## Funding Rates
+
+### `getFundingRate(params)`
+
+Returns the current funding rate for the specified futures contract, including the predicted next-period rate and rate cap/floor bounds.
+
+```typescript
+getFundingRate(params: { symbol: string }): Promise<
+  APISuccessResponse<FuturesCurrentFundingRate>
+>
+```
+
+<ParamField path="symbol" type="string" required>
+  The futures contract symbol, e.g. `XBTUSDTM`.
+</ParamField>
+
+<ResponseField name="symbol" type="string">Funding rate symbol identifier.</ResponseField>
+<ResponseField name="granularity" type="number">Funding interval in milliseconds.</ResponseField>
+<ResponseField name="timePoint" type="number">Current funding rate timestamp (ms).</ResponseField>
+<ResponseField name="value" type="number">Current funding rate as a decimal (e.g. `0.0001` = 0.01%).</ResponseField>
+<ResponseField name="predictedValue" type="number">Predicted funding rate for the next settlement.</ResponseField>
+<ResponseField name="fundingRateCap" type="number">Maximum allowed funding rate.</ResponseField>
+<ResponseField name="fundingRateFloor" type="number">Minimum allowed funding rate.</ResponseField>
+<ResponseField name="period" type="number">Funding rate period in hours.</ResponseField>
+<ResponseField name="fundingTime" type="number">Next funding settlement timestamp (ms).</ResponseField>
+
+<CodeGroup>
+```typescript Current funding rate
+import { FuturesClient } from 'kucoin-api';
+
+const client = new FuturesClient({
+  apiKey: 'apiKeyHere',
+  apiSecret: 'apiSecretHere',
+  apiPassphrase: 'apiPassPhraseHere',
+});
+
+const rate = await client.getFundingRate({ symbol: 'XBTUSDTM' });
+console.log('Current rate:', rate.data.value);        // e.g. 0.0001
+console.log('Predicted rate:', rate.data.predictedValue);
+console.log('Next funding:', new Date(rate.data.fundingTime).toISOString());
+```
+
+```typescript Multiple symbols
+import { FuturesClient } from 'kucoin-api';
+
+const client = new FuturesClient({
+  apiKey: 'apiKeyHere',
+  apiSecret: 'apiSecretHere',
+  apiPassphrase: 'apiPassPhraseHere',
+});
+
+const symbols = ['XBTUSDTM', 'ETHUSDTM', 'SOLUSDTM'];
+const rates = await Promise.all(
+  symbols.map(symbol => client.getFundingRate({ symbol }))
+);
+
+rates.forEach((r, i) => {
+  console.log(`${symbols[i]}: ${r.data.value}`);
+});
+```
+</CodeGroup>
+
+---
+
+### `getFundingRates(params?)`
+
+Returns public historical funding rates for a contract over a specified time range.
+
+```typescript
+getFundingRates(params: GetFundingRatesRequest): Promise<
+  APISuccessResponse<FuturesHistoricFundingRate[]>
+>
+```
+
+<ParamField query="symbol" type="string" required>Futures contract symbol.</ParamField>
+<ParamField query="from" type="number" required>Start time as Unix timestamp in milliseconds.</ParamField>
+<ParamField query="to" type="number" required>End time as Unix timestamp in milliseconds.</ParamField>
+
+<ResponseField name="symbol" type="string">Contract symbol.</ResponseField>
+<ResponseField name="timePoint" type="number">Settlement timestamp (ms).</ResponseField>
+<ResponseField name="fundingRate" type="number">Funding rate at that settlement.</ResponseField>
+
+```typescript
+const now = Date.now();
+const sevenDaysAgo = now - 7 * 24 * 60 * 60 * 1000;
+
+const history = await client.getFundingRates({
+  symbol: 'XBTUSDTM',
+  from: sevenDaysAgo,
+  to: now,
+});
+
+history.data.forEach(h => {
+  console.log(new Date(h.timePoint).toISOString(), h.fundingRate);
+});
+```
+
+---
+
+### `getFundingHistory(params?)`
+
+Returns your **private** funding fee history — the actual funding payments debited or credited against your positions.
+
+```typescript
+getFundingHistory(params: GetFundingHistoryRequest): Promise<
+  APISuccessResponse<{
+    dataList: FuturesAccountFundingRateHistory[];
+    hasMore: boolean;
+  }>
+>
+```
+
+<ParamField query="symbol" type="string" required>Futures contract symbol.</ParamField>
+<ParamField query="from" type="number">Start time (Unix ms, optional).</ParamField>
+<ParamField query="to" type="number">End time (Unix ms, optional).</ParamField>
+<ParamField query="reverse" type="boolean">Return in reverse chronological order (optional).</ParamField>
+<ParamField query="offset" type="number">Pagination offset (optional).</ParamField>
+<ParamField query="forward" type="boolean">Paginate forward (optional).</ParamField>
+<ParamField query="maxCount" type="number">Maximum records to return (optional).</ParamField>
+
+<ResponseField name="dataList" type="FuturesAccountFundingRateHistory[]">
+  <Expandable title="FuturesAccountFundingRateHistory fields">
+    <ResponseField name="id" type="number">Record ID.</ResponseField>
+    <ResponseField name="symbol" type="string">Contract symbol.</ResponseField>
+    <ResponseField name="timePoint" type="number">Settlement timestamp (ms).</ResponseField>
+    <ResponseField name="fundingRate" type="number">Funding rate at settlement.</ResponseField>
+    <ResponseField name="markPrice" type="number">Mark price at settlement.</ResponseField>
+    <ResponseField name="positionQty" type="number">Position size at settlement (lots).</ResponseField>
+    <ResponseField name="positionCost" type="number">Position value at settlement.</ResponseField>
+    <ResponseField name="funding" type="number">Funding payment (positive = received, negative = paid).</ResponseField>
+    <ResponseField name="settleCurrency" type="string">Settlement currency.</ResponseField>
+    <ResponseField name="marginMode" type='"ISOLATED" | "CROSS"'>Margin mode at settlement.</ResponseField>
+  </Expandable>
+</ResponseField>
+<ResponseField name="hasMore" type="boolean">Whether more pages exist.</ResponseField>
+
+---
+
+## Account Balance
+
+### `getBalance()`
+
+Returns the futures account balance for the specified currency, including equity, margin breakdown, and available balance.
+
+```typescript
+getBalance(params?: { currency?: string }): Promise<
+  APISuccessResponse<AccountBalance>
+>
+```
+
+<ParamField query="currency" type="string">
+  Filter by settlement currency, e.g. `USDT` or `XBT` (optional). Returns the default account currency if omitted.
+</ParamField>
+
+<ResponseField name="accountEquity" type="number">Total account equity = margin balance + unrealised PnL.</ResponseField>
+<ResponseField name="unrealisedPNL" type="number">Total unrealised profit/loss across open positions.</ResponseField>
+<ResponseField name="marginBalance" type="number">Margin balance = position margin + order margin + frozen funds + available balance − unrealised PnL.</ResponseField>
+<ResponseField name="positionMargin" type="number">Margin locked in open positions.</ResponseField>
+<ResponseField name="orderMargin" type="number">Margin locked in open orders.</ResponseField>
+<ResponseField name="frozenFunds" type="number">Funds frozen for pending withdrawals or transfers.</ResponseField>
+<ResponseField name="availableBalance" type="number">Balance available to place new orders.</ResponseField>
+<ResponseField name="currency" type="string">Currency code, e.g. `USDT`.</ResponseField>
+<ResponseField name="riskRatio" type="number">Cross-margin risk ratio.</ResponseField>
+<ResponseField name="maxWithdrawAmount" type="number">Maximum amount that can be withdrawn.</ResponseField>
+<ResponseField name="availableMargin" type="number">Cross-margin available balance.</ResponseField>
+
+<CodeGroup>
+```typescript USDT balance
+import { FuturesClient } from 'kucoin-api';
+
+const client = new FuturesClient({
+  apiKey: 'apiKeyHere',
+  apiSecret: 'apiSecretHere',
+  apiPassphrase: 'apiPassPhraseHere',
+});
+
+const balance = await client.getBalance({ currency: 'USDT' });
+console.log('Account equity:', balance.data.accountEquity);
+console.log('Available:', balance.data.availableBalance);
+console.log('Unrealised PnL:', balance.data.unrealisedPNL);
+```
+
+```typescript Default currency balance
+import { FuturesClient } from 'kucoin-api';
+
+const client = new FuturesClient({
+  apiKey: 'apiKeyHere',
+  apiSecret: 'apiSecretHere',
+  apiPassphrase: 'apiPassPhraseHere',
+});
+
+// No currency param — returns default account currency
+const balance = await client.getBalance();
+console.log(balance.data);
+```
+</CodeGroup>
+
+---
+
+### `getSubBalances(params?)`
+
+Returns an aggregated balance summary alongside individual sub-account balance details for the futures business line.
+
+```typescript
+getSubBalances(params?: { currency?: string }): Promise<
+  APISuccessResponse<{
+    summary: AccountSummary;
+    accounts: FuturesSubAccount[];
+  }>
+>
+```
+
+<ParamField query="currency" type="string">Settlement currency filter (optional).</ParamField>
+
+<ResponseField name="summary" type="AccountSummary">
+  <Expandable title="AccountSummary fields">
+    <ResponseField name="accountEquityTotal" type="number">Sum of all sub-account equities.</ResponseField>
+    <ResponseField name="unrealisedPNLTotal" type="number">Sum of all unrealised PnL.</ResponseField>
+    <ResponseField name="marginBalanceTotal" type="number">Sum of margin balances.</ResponseField>
+    <ResponseField name="positionMarginTotal" type="number">Sum of position margins.</ResponseField>
+    <ResponseField name="orderMarginTotal" type="number">Sum of order margins.</ResponseField>
+    <ResponseField name="frozenFundsTotal" type="number">Sum of frozen funds.</ResponseField>
+    <ResponseField name="availableBalanceTotal" type="number">Sum of available balances.</ResponseField>
+    <ResponseField name="currency" type="string">Currency code.</ResponseField>
+  </Expandable>
+</ResponseField>
+<ResponseField name="accounts" type="FuturesSubAccount[]">List of per-sub-account balance records.</ResponseField>
+
+---
+
+## Transactions & Transfers
+
+### `getTransactions(params?)`
+
+Returns paginated ledger records for the futures account — realised PnL, deposits, withdrawals, and fund transfers.
+
+```typescript
+getTransactions(params: GetTransactionsRequest): Promise<
+  APISuccessResponse<{
+    hasMore: boolean;
+    dataList: FuturesAccountTransaction[];
+  }>
+>
+```
+
+<ParamField query="startAt" type="number">Start time (Unix ms, optional).</ParamField>
+<ParamField query="endAt" type="number">End time (Unix ms, optional).</ParamField>
+<ParamField query="type" type='"RealisedPNL" | "Deposit" | "Withdrawal" | "Transferin" | "TransferOut"'>Filter by transaction type (optional).</ParamField>
+<ParamField query="offset" type="number">Pagination offset (optional).</ParamField>
+<ParamField query="maxCount" type="number">Maximum records per page (optional).</ParamField>
+<ParamField query="currency" type="string">Filter by currency (optional).</ParamField>
+<ParamField query="forward" type="boolean">Paginate forward (optional).</ParamField>
+
+<ResponseField name="hasMore" type="boolean">Whether more pages are available.</ResponseField>
+<ResponseField name="dataList" type="FuturesAccountTransaction[]">
+  <Expandable title="FuturesAccountTransaction fields">
+    <ResponseField name="time" type="number">Event timestamp (ms).</ResponseField>
+    <ResponseField name="type" type="string">Transaction type (e.g. `RealisedPNL`, `Deposit`).</ResponseField>
+    <ResponseField name="amount" type="number">Transaction amount.</ResponseField>
+    <ResponseField name="fee" type="number | null">Fees charged (null for non-fee events).</ResponseField>
+    <ResponseField name="accountEquity" type="number">Account equity at the time of this event.</ResponseField>
+    <ResponseField name="status" type='"Completed" | "Pending"'>Processing status.</ResponseField>
+    <ResponseField name="remark" type="string">Related contract symbol or description.</ResponseField>
+    <ResponseField name="offset" type="number">Ledger offset for pagination.</ResponseField>
+    <ResponseField name="currency" type="string">Currency of the transaction.</ResponseField>
+  </Expandable>
+</ResponseField>
+
+---
+
+### `getTransfers(params?)`
+
+Returns historical records of fund transfers in and out of the futures account.
+
+<Note>
+  `getTransfers` is deprecated. Use the universal transfer methods on `SpotClient` for new integrations.
+</Note>
+
+```typescript
+getTransfers(params?: {
+  currency?: string;
+  type?: 'MAIN' | 'TRADE' | 'MARGIN' | 'ISOLATED';
+  tag?: string[];
+  startAt?: number;
+  endAt?: number;
+  currentPage?: number;
+  pageSize?: number;
+}): Promise<APISuccessResponse<any>>
+```
+
+<ParamField query="currency" type="string">Filter by currency (optional).</ParamField>
+<ParamField query="type" type='"MAIN" | "TRADE" | "MARGIN" | "ISOLATED"'>Filter by account type (optional).</ParamField>
+<ParamField query="startAt" type="number">Start time (Unix ms, optional).</ParamField>
+<ParamField query="endAt" type="number">End time (Unix ms, optional).</ParamField>
+<ParamField query="currentPage" type="number">Page number (optional).</ParamField>
+<ParamField query="pageSize" type="number">Results per page (optional).</ParamField>
+
+---
+
+### `submitTransferIn(params)`
+
+Transfers funds **into** the futures account from your main or trade wallet.
+
+<Note>
+  `submitTransferIn` is deprecated. Use the universal transfer endpoint on `SpotClient` for new integrations.
+</Note>
+
+```typescript
+submitTransferIn(params: {
+  currency: string;
+  amount: number;
+  payAccountType: 'MAIN' | 'TRADE';
+}): Promise<APISuccessResponse<any>>
+```
+
+<ParamField body="currency" type="string" required>Currency to transfer (e.g. `USDT`).</ParamField>
+<ParamField body="amount" type="number" required>Amount to transfer in.</ParamField>
+<ParamField body="payAccountType" type='"MAIN" | "TRADE"' required>Source account type.</ParamField>
+
+---
+
+### `submitTransferOut(params)`
+
+Transfers funds **out of** the futures account to your main or trade wallet.
+
+<Note>
+  `submitTransferOut` is deprecated. Use the universal transfer endpoint on `SpotClient` for new integrations.
+</Note>
+
+```typescript
+submitTransferOut(params: {
+  currency: string;
+  amount: number;
+  recAccountType: 'MAIN' | 'TRADE';
+}): Promise<APISuccessResponse<any>>
+```
+
+<ParamField body="currency" type="string" required>Currency to transfer (e.g. `USDT`).</ParamField>
+<ParamField body="amount" type="number" required>Amount to transfer out.</ParamField>
+<ParamField body="recAccountType" type='"MAIN" | "TRADE"' required>Destination account type.</ParamField>
+
+---
+
+## Open Order Statistics
+
+### `getOpenOrderStatistics(params)`
+
+Returns the total count and aggregate notional value of all open orders for the specified futures contract.
+
+```typescript
+getOpenOrderStatistics(params: { symbol: string }): Promise<
+  APISuccessResponse<FuturesActiveOrder>
+>
+```
+
+<ParamField query="symbol" type="string" required>Futures contract symbol.</ParamField>
+
+<ResponseField name="openOrderBuySize" type="number">Total number of open buy (long) order lots.</ResponseField>
+<ResponseField name="openOrderSellSize" type="number">Total number of open sell (short) order lots.</ResponseField>
+<ResponseField name="openOrderBuyCost" type="string">Aggregate notional value of all open buy orders.</ResponseField>
+<ResponseField name="openOrderSellCost" type="string">Aggregate notional value of all open sell orders.</ResponseField>
+<ResponseField name="settleCurrency" type="string">Settlement currency for the contract.</ResponseField>
+
+```typescript
+const stats = await client.getOpenOrderStatistics({ symbol: 'XBTUSDTM' });
+console.log('Open buy lots:', stats.data.openOrderBuySize);
+console.log('Open sell lots:', stats.data.openOrderSellSize);
+console.log('Buy cost:', stats.data.openOrderBuyCost);
+```
+
+<Tip>
+  Use `getOpenOrderStatistics` alongside `getPosition` to assess your full market exposure — open orders commit margin just like live positions.
+</Tip>
