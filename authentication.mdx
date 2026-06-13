@@ -97,9 +97,9 @@ Pass your credentials to any REST client constructor. Read them from environment
 import { SpotClient } from 'kucoin-api';
 
 const client = new SpotClient({
-  apiKey: process.env.API_KEY,
-  apiSecret: process.env.API_SECRET,
-  apiPassphrase: process.env.API_PASSPHRASE,
+  apiKey: process.env.KUCOIN_API_KEY,
+  apiSecret: process.env.KUCOIN_API_SECRET,
+  apiPassphrase: process.env.KUCOIN_API_PASSPHRASE,
 });
 
 const balances = await client.getBalances();
@@ -112,9 +112,9 @@ The same pattern applies to every other REST client:
 import { FuturesClient, BrokerClient, UnifiedAPIClient } from 'kucoin-api';
 
 const futuresClient = new FuturesClient({
-  apiKey: process.env.API_KEY,
-  apiSecret: process.env.API_SECRET,
-  apiPassphrase: process.env.API_PASSPHRASE,
+  apiKey: process.env.KUCOIN_API_KEY,
+  apiSecret: process.env.KUCOIN_API_SECRET,
+  apiPassphrase: process.env.KUCOIN_API_PASSPHRASE,
 });
 ```
 
@@ -153,9 +153,9 @@ import { SpotClient, WebsocketClient } from 'kucoin-api';
 
 // KuCoin EU users
 const client = new SpotClient({
-  apiKey: process.env.API_KEY,
-  apiSecret: process.env.API_SECRET,
-  apiPassphrase: process.env.API_PASSPHRASE,
+  apiKey: process.env.KUCOIN_API_KEY,
+  apiSecret: process.env.KUCOIN_API_SECRET,
+  apiPassphrase: process.env.KUCOIN_API_PASSPHRASE,
   apiRegion: 'EU', // Routes REST requests to https://api.kucoin.eu
 });
 
@@ -164,9 +164,9 @@ console.log('accountSummary ', JSON.stringify(accountSummary, null, 2));
 
 // WebSocket client for EU region
 const wsClient = new WebsocketClient({
-  apiKey: process.env.API_KEY,
-  apiSecret: process.env.API_SECRET,
-  apiPassphrase: process.env.API_PASSPHRASE,
+  apiKey: process.env.KUCOIN_API_KEY,
+  apiSecret: process.env.KUCOIN_API_SECRET,
+  apiPassphrase: process.env.KUCOIN_API_PASSPHRASE,
   apiRegion: 'EU', // or 'AU' for Australia, 'global' for kucoin.com (default)
 });
 ```
@@ -243,9 +243,9 @@ import { SpotClient } from 'kucoin-api';
 
 // Credentials present, but public calls still work without sending auth headers
 const client = new SpotClient({
-  apiKey: process.env.API_KEY,
-  apiSecret: process.env.API_SECRET,
-  apiPassphrase: process.env.API_PASSPHRASE,
+  apiKey: process.env.KUCOIN_API_KEY,
+  apiSecret: process.env.KUCOIN_API_SECRET,
+  apiPassphrase: process.env.KUCOIN_API_PASSPHRASE,
 });
 
 // Public — no auth headers sent
@@ -276,9 +276,9 @@ const balances = await client.getBalances();
 
 ```bash
 # .env (never commit this file)
-API_KEY=your_api_key_here
-API_SECRET=your_api_secret_here
-API_PASSPHRASE=your_api_passphrase_here
+KUCOIN_API_KEY=your_api_key_here
+KUCOIN_API_SECRET=your_api_secret_here
+KUCOIN_API_PASSPHRASE=your_api_passphrase_here
 ```
 
 ```typescript
@@ -287,8 +287,8 @@ import 'dotenv/config';
 import { SpotClient } from 'kucoin-api';
 
 const client = new SpotClient({
-  apiKey: process.env.API_KEY,
-  apiSecret: process.env.API_SECRET,
-  apiPassphrase: process.env.API_PASSPHRASE,
+  apiKey: process.env.KUCOIN_API_KEY,
+  apiSecret: process.env.KUCOIN_API_SECRET,
+  apiPassphrase: process.env.KUCOIN_API_PASSPHRASE,
 });
 ```

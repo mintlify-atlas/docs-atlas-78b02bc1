@@ -1,5 +1,5 @@
 ---
-title: "SpotClient Account & Sub-Account Methods"
+title: "KuCoin SpotClient Account & Sub-Account API Methods"
 sidebarTitle: "Account"
 description: "Manage spot/margin balances, transaction ledgers, sub-accounts, sub-account APIs, and trading-fee queries using the KuCoin SpotClient."
 ---
@@ -97,6 +97,26 @@ The `SpotClient` account group covers everything related to your KuCoin identity
 
   ```typescript
   getApikeyInfo(): Promise<APISuccessResponse<ApiKeyInfo>>
+  ```
+</Accordion>
+
+<Accordion title="getUserType()">
+  Returns whether the authenticated account is a high-frequency (HF) trading account (`true`) or a standard account (`false`).
+
+  **Endpoint:** `GET api/v1/hf/accounts/opened` — 🔒 Auth required
+
+  ```typescript
+  getUserType(): Promise<APISuccessResponse<boolean>>
+  ```
+</Accordion>
+
+<Accordion title="getKYCRegions()">
+  Returns a list of KYC-supported regions (countries/regions) for account verification.
+
+  **Endpoint:** `GET api/kyc/regions/v4` — 🔒 Auth required
+
+  ```typescript
+  getKYCRegions(): Promise<APISuccessResponse<KYCRegion[]>>
   ```
 </Accordion>
 
@@ -270,6 +290,38 @@ The `SpotClient` account group covers everything related to your KuCoin identity
   </ParamField>
 </Accordion>
 
+<Accordion title="getHFMarginTransactions(params)">
+  Paginated ledger for the high-frequency margin trading account. Supports multi-coin queries. Results are sorted by `createdAt` and `id` descending.
+
+  **Endpoint:** `GET api/v3/hf/margin/account/ledgers` — 🔒 Auth required
+
+  ```typescript
+  getHFMarginTransactions(params: AccountHFMarginTransactionsRequest): Promise<APISuccessResponse<AccountHFMarginTransactions[]>>
+  ```
+
+  <ParamField query="currency" type="string">
+    Filter by currency.
+  </ParamField>
+  <ParamField query="direction" type="string">
+    `"in"` or `"out"`.
+  </ParamField>
+  <ParamField query="bizType" type="string">
+    `"TRANSFER"`, `"MARGIN_EXCHANGE"`, `"ISOLATED_EXCHANGE"`, `"LIQUIDATION"`, or `"ASSERT_RETURN"`.
+  </ParamField>
+  <ParamField query="lastId" type="number">
+    Cursor for pagination — pass the `lastId` from the previous page.
+  </ParamField>
+  <ParamField query="limit" type="number">
+    Number of results (max: 200).
+  </ParamField>
+  <ParamField query="startAt" type="number">
+    Start timestamp in milliseconds.
+  </ParamField>
+  <ParamField query="endAt" type="number">
+    End timestamp in milliseconds.
+  </ParamField>
+</Accordion>
+
 ---
 
 ## Sub-Accounts
@@ -347,6 +399,34 @@ The `SpotClient` account group covers everything related to your KuCoin identity
   ```typescript
   getSubAccountBalancesV2(params?: { currentPage?: number; pageSize?: number }): Promise<APISuccessResponse<SubAccountBalancesV2>>
   ```
+</Accordion>
+
+<Accordion title="getSubAccountsV1()">
+  Returns a non-paginated list of all sub-accounts. Deprecated — use `getSubAccountsV2` for new integrations.
+
+  **Endpoint:** `GET api/v1/sub/user` — 🔒 Auth required
+
+  ```typescript
+  getSubAccountsV1(): Promise<APISuccessResponse<SubAccountInfo[]>>
+  ```
+
+  <Note>
+    Deprecated — use `getSubAccountsV2()` instead.
+  </Note>
+</Accordion>
+
+<Accordion title="getSubAccountBalancesV1()">
+  Returns spot balances for all sub-accounts using the legacy V1 endpoint. Deprecated — use `getSubAccountBalancesV2` for new integrations.
+
+  **Endpoint:** `GET api/v1/sub-accounts` — 🔒 Auth required
+
+  ```typescript
+  getSubAccountBalancesV1(): Promise<APISuccessResponse<SubAccountBalance>>
+  ```
+
+  <Note>
+    Deprecated — use `getSubAccountBalancesV2()` instead.
+  </Note>
 </Accordion>
 
 ---

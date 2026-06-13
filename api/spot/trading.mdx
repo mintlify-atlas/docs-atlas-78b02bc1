@@ -1,5 +1,5 @@
 ---
-title: "SpotClient Trading: Orders, HF Orders & OCO"
+title: "KuCoin SpotClient Trading: HF Orders, Stop & OCO Orders"
 sidebarTitle: "Trading"
 description: "Place, cancel, and query HF orders, standard spot orders, stop orders, and OCO orders on KuCoin's spot markets using the SpotClient SDK."
 ---
@@ -164,6 +164,20 @@ HF orders are processed on KuCoin's high-frequency matching engine. Methods that
   </ParamField>
 </Accordion>
 
+<Accordion title="submitHFMultipleOrdersSync(params)">
+  Places up to 20 HF orders in a single request and waits synchronously for matching results before returning.
+
+  **Endpoint:** `POST api/v1/hf/orders/multi/sync` — 🔒 Auth required
+
+  ```typescript
+  submitHFMultipleOrdersSync(params: { orderList: SubmitHFOrderRequest[] }): Promise<APISuccessResponse<SubmitMultipleHFOrdersSyncResponse[]>>
+  ```
+
+  <ParamField body="orderList" type="SubmitHFOrderRequest[]" required>
+    Array of up to 20 order request objects. Each object accepts the same fields as `submitHFOrder`.
+  </ParamField>
+</Accordion>
+
 <Accordion title="cancelHFOrder(params)">
   Sends a cancellation request for an HF order by its `orderId`. This is asynchronous — the order may still be alive briefly after the call returns.
 
@@ -234,6 +248,26 @@ HF orders are processed on KuCoin's high-frequency matching engine. Methods that
   ```
 </Accordion>
 
+<Accordion title="cancelHFOrdersNumber(params)">
+  Cancels a specified quantity of an HF order by `orderId`, rather than the entire order. Useful for partially cancelling large orders.
+
+  **Endpoint:** `DELETE api/v1/hf/orders/cancel/{orderId}` — 🔒 Auth required
+
+  ```typescript
+  cancelHFOrdersNumber(params: CancelSpecifiedNumberHFOrdersRequest): Promise<{ orderId: string; cancelSize: string }>
+  ```
+
+  <ParamField path="orderId" type="string" required>
+    Order ID to partially cancel.
+  </ParamField>
+  <ParamField query="symbol" type="string" required>
+    Trading pair the order belongs to.
+  </ParamField>
+  <ParamField query="cancelSize" type="string" required>
+    Quantity to cancel.
+  </ParamField>
+</Accordion>
+
 <Accordion title="cancelHFAllOrders()">
   Cancels **all** open HF orders across all symbols.
 
@@ -263,6 +297,16 @@ HF orders are processed on KuCoin's high-frequency matching engine. Methods that
   </ParamField>
 </Accordion>
 
+<Accordion title="getHFActiveSymbols()">
+  Returns a list of all trading symbols that currently have active (open) HF orders.
+
+  **Endpoint:** `GET api/v1/hf/orders/active/symbols` — 🔒 Auth required
+
+  ```typescript
+  getHFActiveSymbols(): Promise<APISuccessResponse<{ symbols: string[] }>>
+  ```
+</Accordion>
+
 <Accordion title="getHFActiveOrders(params)">
   Returns all active (unfilled) HF orders for a symbol. Results are sorted by latest update time descending.
 
@@ -281,6 +325,58 @@ HF orders are processed on KuCoin's high-frequency matching engine. Methods that
   </Note>
 </Accordion>
 
+<Accordion title="getHFActiveOrdersPaginated(params)">
+  Returns active (unfilled) HF orders for a symbol with pagination support. The returned data is sorted in descending order by order creation time.
+
+  **Endpoint:** `GET api/v1/hf/orders/active/page` — 🔒 Auth required
+
+  ```typescript
+  getHFActiveOrdersPaginated(params: { symbol: string; pageNum?: number; pageSize?: number }): Promise<APISuccessResponse<{ currentPage: number; pageSize: number; totalNum: number; totalPage: number; items: HFOrder[] }>>
+  ```
+
+  <ParamField query="symbol" type="string" required>
+    Trading pair to query.
+  </ParamField>
+  <ParamField query="pageNum" type="number">
+    Page number (default: 1).
+  </ParamField>
+  <ParamField query="pageSize" type="number">
+    Items per page.
+  </ParamField>
+</Accordion>
+
+<Accordion title="getHFCompletedOrders(params)">
+  Returns paginated completed (filled or cancelled) HF orders for a symbol. Sorted by latest update time descending.
+
+  **Endpoint:** `GET api/v1/hf/orders/done` — 🔒 Auth required
+
+  ```typescript
+  getHFCompletedOrders(params: GetHFCompletedOrdersRequest): Promise<APISuccessResponse<{ lastId: number; items: HFOrder[] }>>
+  ```
+
+  <ParamField query="symbol" type="string" required>
+    Trading pair to query.
+  </ParamField>
+  <ParamField query="side" type="string">
+    `"buy"` or `"sell"`.
+  </ParamField>
+  <ParamField query="type" type="string">
+    `"limit"` or `"market"`.
+  </ParamField>
+  <ParamField query="startAt" type="number">
+    Start timestamp in milliseconds.
+  </ParamField>
+  <ParamField query="endAt" type="number">
+    End timestamp in milliseconds.
+  </ParamField>
+  <ParamField query="lastId" type="number">
+    Cursor for pagination.
+  </ParamField>
+  <ParamField query="limit" type="number">
+    Number of results per page (max: 100).
+  </ParamField>
+</Accordion>
+
 <Accordion title="getHFOrderDetailsByOrderId(params)">
   Returns full details for a single HF order by its `orderId`.
 
@@ -292,6 +388,23 @@ HF orders are processed on KuCoin's high-frequency matching engine. Methods that
 
   <ParamField path="orderId" type="string" required>
     Order ID to look up.
+  </ParamField>
+  <ParamField query="symbol" type="string" required>
+    Trading pair the order belongs to.
+  </ParamField>
+</Accordion>
+
+<Accordion title="getHFOrderDetailsByClientOid(params)">
+  Returns full details for a single HF order by its client-assigned order ID.
+
+  **Endpoint:** `GET api/v1/hf/orders/client-order/{clientOid}` — 🔒 Auth required
+
+  ```typescript
+  getHFOrderDetailsByClientOid(params: { clientOid: string; symbol: string }): Promise<APISuccessResponse<HFOrder>>
+  ```
+
+  <ParamField path="clientOid" type="string" required>
+    Client-assigned order ID to look up.
   </ParamField>
   <ParamField query="symbol" type="string" required>
     Trading pair the order belongs to.
@@ -357,6 +470,33 @@ HF orders are processed on KuCoin's high-frequency matching engine. Methods that
   <ParamField body="newSize" type="string">
     Updated order quantity.
   </ParamField>
+</Accordion>
+
+<Accordion title="cancelHFOrderAutoSetting(params)">
+  Sets the Disconnection Protection (Dead Man's Switch) for HF orders. After the specified timeout, all orders for the configured trading pairs will be automatically cancelled if this endpoint is not called again before the timeout expires.
+
+  **Endpoint:** `POST api/v1/hf/orders/dead-cancel-all` — 🔒 Auth required
+
+  ```typescript
+  cancelHFOrderAutoSetting(params: { timeout: number; symbols?: string }): Promise<APISuccessResponse<{ currentTime: number; triggerTime: number }>>
+  ```
+
+  <ParamField body="timeout" type="number" required>
+    Timeout in seconds after which all orders are cancelled. Set to `0` to disable.
+  </ParamField>
+  <ParamField body="symbols" type="string">
+    Comma-separated trading pairs to apply the setting to. If omitted, applies to all symbols.
+  </ParamField>
+</Accordion>
+
+<Accordion title="cancelHFOrderAutoSettingQuery()">
+  Queries the current Disconnection Protection (Dead Man's Switch) settings for HF orders.
+
+  **Endpoint:** `GET api/v1/hf/orders/dead-cancel-all/query` — 🔒 Auth required
+
+  ```typescript
+  cancelHFOrderAutoSettingQuery(): Promise<APISuccessResponse<AutoCancelHFOrderSettingQueryResponse>>
+  ```
 </Accordion>
 
 ---

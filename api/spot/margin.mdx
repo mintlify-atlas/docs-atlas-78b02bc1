@@ -1,5 +1,5 @@
 ---
-title: "SpotClient Margin Trading Methods Reference"
+title: "KuCoin SpotClient Margin Trading Methods Reference"
 sidebarTitle: "Margin"
 description: "Place HF margin orders, query mark prices, borrow and repay funds, manage isolated margin, and configure margin risk limits with SpotClient."
 ---
@@ -202,7 +202,56 @@ The `SpotClient` margin methods provide access to KuCoin's cross-margin and isol
 
 ---
 
+## Margin Collateral & Inventory
+
+<Accordion title="getMarginCollateralRatio(params?)">
+  Returns the collateral ratio for margin currencies. If `currencyList` is not specified, all currencies are returned.
+
+  **Endpoint:** `GET api/v3/margin/collateralRatio` — Public
+
+  ```typescript
+  getMarginCollateralRatio(params?: GetMarginCollateralRatioRequest): Promise<APISuccessResponse<MarginCollateralRatioData[]>>
+  ```
+
+  <ParamField query="currencyList" type="string">
+    Comma-separated list of currencies to query (e.g. `"BTC,ETH"`). Returns all currencies if omitted.
+  </ParamField>
+</Accordion>
+
+<Accordion title="getMarketAvailableInventory(params?)">
+  Returns the platform's available inventory for margin lending, optionally filtered by currency.
+
+  **Endpoint:** `GET api/v3/margin/available-inventory` — Public
+
+  ```typescript
+  getMarketAvailableInventory(params?: { currency?: string }): Promise<APISuccessResponse<MarketAvailableInventoryItem[]>>
+  ```
+
+  <ParamField query="currency" type="string">
+    Filter by currency ticker (e.g. `"USDT"`).
+  </ParamField>
+</Accordion>
+
+---
+
 ## Borrow & Repay (V3)
+
+<Accordion title="getBorrowInterestRate(params?)">
+  Returns the borrowing interest rate for margin currencies at the specified VIP level.
+
+  **Endpoint:** `GET api/v3/margin/borrowRate` — 🔒 Auth required
+
+  ```typescript
+  getBorrowInterestRate(params?: GetBorrowInterestRateRequest): Promise<APISuccessResponse<BorrowInterestRate>>
+  ```
+
+  <ParamField query="vipLevel" type="number">
+    VIP level (0–12). Defaults to the current user's VIP level if omitted.
+  </ParamField>
+  <ParamField query="currency" type="string">
+    Comma-separated list of currencies to query (up to 50).
+  </ParamField>
+</Accordion>
 
 <Accordion title="marginBorrowV3(params)">
   Initiates a borrow order for cross or isolated margin accounts.
@@ -350,41 +399,96 @@ The `SpotClient` margin methods provide access to KuCoin's cross-margin and isol
   Accepts the same query parameters as `getMarginBorrowHistoryV3`.
 </Accordion>
 
+<Accordion title="getMarginInterestRecordsV3(params?)">
+  Returns paginated interest charge records for cross and isolated margin lending positions.
+
+  **Endpoint:** `GET api/v3/margin/interest` — 🔒 Auth required
+
+  ```typescript
+  getMarginInterestRecordsV3(params?: MarginInterestRecordsRequest): Promise<APISuccessResponse<MarginInterestRecords>>
+  ```
+
+  <ParamField query="isIsolated" type="boolean">
+    `true` for isolated margin; `false` for cross margin.
+  </ParamField>
+  <ParamField query="symbol" type="string">
+    Filter by isolated-margin symbol.
+  </ParamField>
+  <ParamField query="currency" type="string">
+    Filter by currency.
+  </ParamField>
+  <ParamField query="startTime" type="number">
+    Start timestamp in milliseconds.
+  </ParamField>
+  <ParamField query="endTime" type="number">
+    End timestamp in milliseconds.
+  </ParamField>
+  <ParamField query="currentPage" type="number">
+    Page number.
+  </ParamField>
+  <ParamField query="pageSize" type="number">
+    Items per page (max: 100).
+  </ParamField>
+</Accordion>
+
+<Accordion title="updateMarginLeverageV3(params)">
+  Updates the leverage multiplier for a cross or isolated margin account.
+
+  **Endpoint:** `POST api/v3/position/update-user-leverage` — 🔒 Auth required
+
+  ```typescript
+  updateMarginLeverageV3(params: { leverage: string; symbol?: string; isIsolated?: boolean }): Promise<APISuccessResponse<any>>
+  ```
+
+  <ParamField body="leverage" type="string" required>
+    New leverage multiplier as a string (e.g. `"5"`).
+  </ParamField>
+  <ParamField body="symbol" type="string">
+    Trading pair for isolated-margin accounts (e.g. `"BTC-USDT"`).
+  </ParamField>
+  <ParamField body="isIsolated" type="boolean">
+    `true` for isolated margin; `false` (default) for cross margin.
+  </ParamField>
+</Accordion>
+
 ---
 
 ## Isolated Margin
 
 <Accordion title="getIsolatedMarginAccounts(params?)">
-  Returns isolated-margin account details including asset balances, liabilities, and the debt ratio for each enabled pair.
+  Returns isolated-margin account details using the legacy V1 endpoint. Deprecated — use `getIsolatedMarginBalance()` from the Balances section instead.
 
-  **Endpoint:** `GET api/v3/isolated/accounts` — 🔒 Auth required
+  **Endpoint:** `GET api/v1/isolated/accounts` — 🔒 Auth required
 
   ```typescript
-  getIsolatedMarginBalance(params?: GetIsolatedMarginBalanceRequest): Promise<APISuccessResponse<IsolatedMarginBalance[]>>
+  getIsolatedMarginAccounts(params?: { balanceCurrency?: 'USDT' | 'KCS' | 'BTC' }): Promise<APISuccessResponse<IsolatedMarginAccountInfo>>
   ```
 
-  <ParamField query="symbol" type="string">
-    Filter by trading pair, e.g. `"BTC-USDT"`.
+  <ParamField query="balanceCurrency" type="string">
+    Express balances in this currency: `"USDT"`, `"KCS"`, or `"BTC"`.
   </ParamField>
-  <ParamField query="quoteCurrency" type="string">
-    Filter by quote currency.
-  </ParamField>
-  <ParamField query="queryType" type="string">
-    `"ISOLATED"` (default), `"ISOLATED_V2"`, or `"ALL"`.
-  </ParamField>
+
+  <Note>
+    Deprecated — use `getIsolatedMarginBalance()` instead.
+  </Note>
 </Accordion>
 
 <Accordion title="getIsolatedMarginAccount(params)">
-  Returns isolated-margin account detail for a specific trading pair.
+  Returns isolated-margin account detail for a specific trading pair using the legacy V1 endpoint.
 
-  **Endpoint:** `GET api/v3/isolated/accounts` — 🔒 Auth required
-
-  Use `getIsolatedMarginBalance` with a `symbol` parameter to retrieve a single pair.
+  **Endpoint:** `GET api/v1/isolated/account/{symbol}` — 🔒 Auth required
 
   ```typescript
-  const account = await client.getIsolatedMarginBalance({ symbol: 'BTC-USDT' });
-  console.log(account.data);
+  getIsolatedMarginAccount(params: { symbol: string }): Promise<APISuccessResponse<SingleIsolatedMarginAccountInfo>>
   ```
+
+  <ParamField path="symbol" type="string" required>
+    Trading pair, e.g. `"BTC-USDT"`.
+  </ParamField>
+
+  <Note>
+    Deprecated — use `getIsolatedMarginBalance({ symbol })` instead.
+  </Note>
 </Accordion>
 
 <Accordion title="getIsolatedMarginSymbolsConfig(params?)">
@@ -412,6 +516,152 @@ The `SpotClient` margin methods provide access to KuCoin's cross-margin and isol
 
   <ParamField query="symbol" type="string">
     Filter by trading pair, e.g. `"BTC-USDT"`.
+  </ParamField>
+</Accordion>
+
+---
+
+## Lending Market (V3)
+
+The lending market endpoints allow you to lend idle funds to margin traders in exchange for interest. Funds must be in the main (funding) account before subscribing.
+
+<Accordion title="getLendingCurrencyV3(params?)">
+  Returns information about the currencies available for lending on the margin lending market.
+
+  **Endpoint:** `GET api/v3/project/list` — Public
+
+  ```typescript
+  getLendingCurrencyV3(params?: { currency?: string }): Promise<APISuccessResponse<LendingCurrencyV3>>
+  ```
+
+  <ParamField query="currency" type="string">
+    Filter by currency ticker (e.g. `"USDT"`).
+  </ParamField>
+</Accordion>
+
+<Accordion title="getLendingInterestRateV3(params)">
+  Returns the lending market interest rates for a currency over the past 7 days.
+
+  **Endpoint:** `GET api/v3/project/marketInterestRate` — Public
+
+  ```typescript
+  getLendingInterestRateV3(params: { currency: string }): Promise<APISuccessResponse<{ time: string; marketInterestRate: string }[]>>
+  ```
+
+  <ParamField query="currency" type="string" required>
+    Currency ticker (e.g. `"USDT"`).
+  </ParamField>
+</Accordion>
+
+<Accordion title="submitLendingSubscriptionV3(params)">
+  Invests credit in the lending market to earn interest. Funds must be in the main (funding) account.
+
+  **Endpoint:** `POST api/v3/purchase` — 🔒 Auth required
+
+  ```typescript
+  submitLendingSubscriptionV3(params: InitiateLendingSubscriptionV3Request): Promise<APISuccessResponse<{ orderNo: string }[]>>
+  ```
+
+  <ParamField body="currency" type="string" required>
+    Currency to lend (e.g. `"USDT"`).
+  </ParamField>
+  <ParamField body="size" type="string" required>
+    Amount to subscribe.
+  </ParamField>
+  <ParamField body="interestRate" type="string" required>
+    Daily interest rate to offer.
+  </ParamField>
+</Accordion>
+
+<Accordion title="updateLendingSubscriptionOrdersV3(params)">
+  Updates the interest rate on an existing lending subscription order. Takes effect at the beginning of the next hour.
+
+  **Endpoint:** `POST api/v3/lend/purchase/update` — 🔒 Auth required
+
+  ```typescript
+  updateLendingSubscriptionOrdersV3(params: ModifyLendingSubscriptionOrdersV3Request): Promise<any>
+  ```
+
+  <ParamField body="currency" type="string" required>
+    Currency of the subscription order.
+  </ParamField>
+  <ParamField body="purchaseOrderNo" type="string" required>
+    Order number of the subscription to modify.
+  </ParamField>
+  <ParamField body="interestRate" type="string" required>
+    New daily interest rate.
+  </ParamField>
+</Accordion>
+
+<Accordion title="getLendingSubscriptionOrdersV3(params)">
+  Returns paginated lending subscription (purchase) orders.
+
+  **Endpoint:** `GET api/v3/purchase/orders` — 🔒 Auth required
+
+  ```typescript
+  getLendingSubscriptionOrdersV3(params: GetLendingSubscriptionOrdersV3Request): Promise<APISuccessResponse<LendingRedemption>>
+  ```
+
+  <ParamField query="currency" type="string" required>
+    Currency to query.
+  </ParamField>
+  <ParamField query="status" type="string" required>
+    `"DONE"` (completed) or `"PENDING"` (in progress).
+  </ParamField>
+  <ParamField query="purchaseOrderNo" type="string">
+    Filter by a specific order number.
+  </ParamField>
+  <ParamField query="currentPage" type="number">
+    Page number.
+  </ParamField>
+  <ParamField query="pageSize" type="number">
+    Items per page.
+  </ParamField>
+</Accordion>
+
+<Accordion title="submitLendingRedemptionV3(params)">
+  Redeems (withdraws) a lending subscription order.
+
+  **Endpoint:** `POST api/v3/redeem` — 🔒 Auth required
+
+  ```typescript
+  submitLendingRedemptionV3(params: InitiateLendingRedemptionV3Request): Promise<APISuccessResponse<{ orderNo: string }[]>>
+  ```
+
+  <ParamField body="currency" type="string" required>
+    Currency to redeem.
+  </ParamField>
+  <ParamField body="size" type="string" required>
+    Amount to redeem.
+  </ParamField>
+  <ParamField body="purchaseOrderNo" type="string" required>
+    Order number of the subscription to redeem.
+  </ParamField>
+</Accordion>
+
+<Accordion title="getLendingRedemptionOrdersV3(params)">
+  Returns paginated lending redemption orders.
+
+  **Endpoint:** `GET api/v3/redeem/orders` — 🔒 Auth required
+
+  ```typescript
+  getLendingRedemptionOrdersV3(params: GetLendingRedemptionOrdersV3Request): Promise<APISuccessResponse<LendingRedemption>>
+  ```
+
+  <ParamField query="currency" type="string" required>
+    Currency to query.
+  </ParamField>
+  <ParamField query="status" type="string" required>
+    `"DONE"` (completed) or `"PENDING"` (in progress).
+  </ParamField>
+  <ParamField query="redeemOrderNo" type="string">
+    Filter by a specific redemption order number.
+  </ParamField>
+  <ParamField query="currentPage" type="number">
+    Page number.
+  </ParamField>
+  <ParamField query="pageSize" type="number">
+    Items per page.
   </ParamField>
 </Accordion>
 

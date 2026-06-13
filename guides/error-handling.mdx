@@ -1,5 +1,5 @@
 ---
-title: "Handle Errors and Exceptions in kucoin-api"
+title: "Handling REST API and WebSocket Errors in kucoin-api"
 sidebarTitle: "Error Handling"
 description: "Learn how to catch REST API errors, inspect KuCoin error codes, enable strict param validation, and handle WebSocket exception events in kucoin-api."
 ---
@@ -18,8 +18,8 @@ By default, `parseExceptions` is `true`. When a request fails — whether due to
   message: string;     // HTTP status text (e.g. "Bad Request")
   body: object;        // Full response body from KuCoin, includes .code and .msg
   headers: object;     // Response headers
-  requestOptions: object; // Sanitised copy of the request config (credentials omitted)
-  requestParams: object;  // The endpoint, method, and params that were sent
+  requestOptions: object; // Copy of the RestClientOptions used (apiKey/apiSecret/apiPassphrase replaced with 'omittedFromError')
+  requestParams: object;  // The method, endpoint, requestUrl, and params that were sent
 }
 ```
 
@@ -92,14 +92,14 @@ try {
 
 ### Disabling Exception Parsing
 
-If you need the raw axios error object instead (for custom error pipelines), set `parseExceptions: false`. The SDK will re-throw the original axios error without wrapping it:
+If you need the raw caught error instead (for custom error pipelines), set `parseExceptions: false`. The SDK will re-throw whatever was caught — either a network-level error or the raw response object — without wrapping it in the structured shape described above:
 
 ```typescript
 const client = new SpotClient({
   apiKey: 'apiKeyHere',
   apiSecret: 'apiSecretHere',
   apiPassphrase: 'apiPassPhraseHere',
-  parseExceptions: false, // throw raw axios errors
+  parseExceptions: false, // re-throw raw caught errors without wrapping
 });
 ```
 

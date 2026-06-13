@@ -1,5 +1,5 @@
 ---
-title: "Customise Logging in the KuCoin Node.js SDK"
+title: "How to Customise Logging in the KuCoin Node.js SDK"
 sidebarTitle: "Logging"
 description: "Configure custom loggers in kucoin-api's WebsocketClient, filter noisy ping/pong traces, and integrate with winston or pino for structured log output."
 ---
@@ -12,14 +12,16 @@ The `DefaultLogger` is exported directly from the SDK. Its implementation is str
 
 ```typescript
 // src/lib/websocket/logger.ts
+export type LogParams = null | any;
+
 export const DefaultLogger = {
-  trace: (..._params: any): void => {
-    // trace is silenced by default
+  trace: (..._params: LogParams): void => {
+    // console.log(_params);
   },
-  info: (...params: any): void => {
+  info: (...params: LogParams): void => {
     console.info(params);
   },
-  error: (...params: any): void => {
+  error: (...params: LogParams): void => {
     console.error(params);
   },
 };

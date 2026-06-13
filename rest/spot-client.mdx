@@ -264,7 +264,7 @@ const borrow = await client.marginBorrowV3({
 });
 
 // Check borrow interest rate
-const rate = await client.getBorrowInterestRate({ currencies: 'USDT,BTC' });
+const rate = await client.getBorrowInterestRate({ currency: 'USDT,BTC' });
 ```
 
 ### Deposits & Withdrawals

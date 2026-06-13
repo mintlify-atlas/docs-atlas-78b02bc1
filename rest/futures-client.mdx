@@ -155,7 +155,7 @@ const marketShort = await client.submitOrder({
   size: 2,
   symbol: 'XBTUSDTM',
   type: 'market',
-  leverage: '5',
+  leverage: 5,
   timeInForce: 'GTC',
 });
 ```
@@ -169,7 +169,7 @@ const limitLong = await client.submitOrder({
   symbol: 'XBTUSDTM',
   type: 'limit',
   price: '40300.31',
-  leverage: '5',
+  leverage: 5,
   timeInForce: 'GTC',
 });
 ```
@@ -191,6 +191,7 @@ const marketClose = await client.submitOrder({
 // STOP LOSS for a LONG position — triggers on downward move
 const stopLossLong = await client.submitOrder({
   clientOid: client.generateNewOrderID(),
+  side: 'sell',
   closeOrder: true,
   stop: 'down',
   stopPrice: '40200.31',
@@ -207,7 +208,7 @@ const sltpOrder = await client.submitSLTPOrder({
   clientOid: client.generateNewOrderID(),
   side: 'buy',
   symbol: 'XBTUSDTM',
-  leverage: '3',
+  leverage: 3,
   type: 'limit',
   price: '42000',
   size: 1,
@@ -229,7 +230,7 @@ const orders = [
     symbol: 'ETHUSDTM',
     type: 'limit',
     price: '2150',
-    leverage: '1',
+    leverage: 1,
     size: 2,
   },
   {
@@ -238,7 +239,7 @@ const orders = [
     symbol: 'XBTUSDTM',
     type: 'limit',
     price: '32150',
-    leverage: '1',
+    leverage: 1,
     size: 2,
   },
 ];

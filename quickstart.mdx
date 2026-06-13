@@ -14,7 +14,7 @@ This guide walks you through everything required to go from a blank project to a
 
 - **Node.js 18 or later** (the SDK uses the Web Crypto API for signing, which is built into Node 18+).
 - A KuCoin account. Create API keys at [kucoin.com/account/api](https://www.kucoin.com/account/api).
-- (Optional) A `.env` file or shell environment with `API_KEY`, `API_SECRET`, and `API_PASSPHRASE` set.
+- (Optional) A `.env` file or shell environment with `KUCOIN_API_KEY`, `KUCOIN_API_SECRET`, and `KUCOIN_API_PASSPHRASE` set.
 
 <Steps>
 
@@ -97,9 +97,9 @@ import { SpotClient } from 'kucoin-api';
 
 async function start() {
   const client = new SpotClient({
-    apiKey: process.env.API_KEY,
-    apiSecret: process.env.API_SECRET,
-    apiPassphrase: process.env.API_PASSPHRASE,
+    apiKey: process.env.KUCOIN_API_KEY,
+    apiSecret: process.env.KUCOIN_API_SECRET,
+    apiPassphrase: process.env.KUCOIN_API_PASSPHRASE,
   });
 
   try {
@@ -123,9 +123,9 @@ import { SpotClient } from 'kucoin-api';
 
 async function start() {
   const client = new SpotClient({
-    apiKey: process.env.API_KEY,
-    apiSecret: process.env.API_SECRET,
-    apiPassphrase: process.env.API_PASSPHRASE,
+    apiKey: process.env.KUCOIN_API_KEY,
+    apiSecret: process.env.KUCOIN_API_SECRET,
+    apiPassphrase: process.env.KUCOIN_API_PASSPHRASE,
   });
 
   try {
@@ -217,9 +217,9 @@ async function main() {
 
   // --- REST: private ---
   const privateClient = new SpotClient({
-    apiKey: process.env.API_KEY,
-    apiSecret: process.env.API_SECRET,
-    apiPassphrase: process.env.API_PASSPHRASE,
+    apiKey: process.env.KUCOIN_API_KEY,
+    apiSecret: process.env.KUCOIN_API_SECRET,
+    apiPassphrase: process.env.KUCOIN_API_PASSPHRASE,
   });
 
   const balances = await privateClient.getBalances();

@@ -1,5 +1,5 @@
 ---
-title: "WebSocket Streaming with the KuCoin API SDK"
+title: "KuCoin WebSocket Streaming Overview: V1 and V2 Pro"
 sidebarTitle: "Overview"
 description: "Event-driven real-time streaming for KuCoin market data and private account events using WebsocketClient, covering V1 and V2 Pro endpoint families."
 ---
@@ -19,6 +19,8 @@ Every subscription call requires a `wsKey` that identifies which connection to u
 | `spotPublicProV2` | Public spot market data — KuCoin Pro (V2) |
 | `futuresPublicProV2` | Public futures market data — KuCoin Pro (V2) |
 | `privateProV2` | Unified private channel for spot + futures (V2) |
+| `wsApiSpotV1` | WebSocket API connection for spot & margin order operations |
+| `wsApiFuturesV1` | WebSocket API connection for futures order operations |
 
 <Note>
   The `WS_KEY_MAP` object is exported from `kucoin-api` and can be used directly in your code instead of hardcoding strings: `import { WS_KEY_MAP } from 'kucoin-api'`.
@@ -58,6 +60,7 @@ The `WebsocketClient` is an `EventEmitter`. Register handlers with `.on(event, h
 | `reconnected` | Connection has been successfully re-established |
 | `close` | Connection was closed |
 | `response` | A reply to a subscribe/unsubscribe/authenticate request |
+| `authenticated` | A private connection has successfully authenticated |
 | `exception` | An error was received or message parsing failed |
 
 ```typescript
@@ -109,7 +112,8 @@ Pass a `WSClientConfigurableOptions` object as the first argument to `new Websoc
 | `apiKey` | `string` | Your KuCoin API key (required for private streams) |
 | `apiSecret` | `string` | Your KuCoin API secret (required for private streams) |
 | `apiPassphrase` | `string` | The passphrase you set when creating the API key |
-| `apiRegion` | `'global' \| 'eu' \| 'au'` | Target API region (default: `global`) |
+| `apiRegion` | `'global' \| 'EU' \| 'AU'` | Target API region (default: `global`) |
+| `recvWindow` | `number` | Recv window in milliseconds used when signing private WebSocket connections (e.g. `5000` = 5 seconds) |
 | `pingInterval` | `number` | Milliseconds between heartbeat pings |
 | `pongTimeout` | `number` | Milliseconds to wait for a pong before declaring the connection dead |
 | `reconnectTimeout` | `number` | Milliseconds to wait before attempting reconnection |

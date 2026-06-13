@@ -90,6 +90,42 @@ kucoin-api/
   The `examples/` directory on GitHub contains dozens of runnable TypeScript files covering every major use case. These are the canonical reference for real-world usage patterns.
 </Note>
 
+## Key Exports
+
+The package re-exports everything you need from a single entry point. The most commonly used names are:
+
+| Export | Kind | Description |
+|---|---|---|
+| `SpotClient` | Class | Spot & margin REST client |
+| `FuturesClient` | Class | Futures REST client |
+| `BrokerClient` | Class | Broker REST client |
+| `UnifiedAPIClient` | Class | Unified Trading Account REST client |
+| `WebsocketClient` | Class | Unified WebSocket client for all streams |
+| `WebsocketAPIClient` | Class | REST-like WebSocket API client |
+| `DefaultLogger` | Constant / Type | Default logger used internally; spread and override to customise log output |
+| `WS_KEY_MAP` | Constant | Map of all valid WebSocket connection keys (e.g. `spotPublicV1`, `futuresPrivateV1`) |
+| `WsTopicRequest` | Interface | Typed topic-subscription object with optional payload used by `WebsocketClient.subscribe()` |
+| `RestClientOptions` | Interface | Full options object accepted by every REST client constructor |
+| `WSClientConfigurableOptions` | Interface | Options accepted by `WebsocketClient` and `WebsocketAPIClient` constructors |
+
+```typescript
+import {
+  SpotClient,
+  FuturesClient,
+  BrokerClient,
+  UnifiedAPIClient,
+  WebsocketClient,
+  WebsocketAPIClient,
+  DefaultLogger,
+  WS_KEY_MAP,
+} from 'kucoin-api';
+import type {
+  WsTopicRequest,
+  RestClientOptions,
+  WSClientConfigurableOptions,
+} from 'kucoin-api';
+```
+
 ## Next Steps
 
 <CardGroup cols={2}>

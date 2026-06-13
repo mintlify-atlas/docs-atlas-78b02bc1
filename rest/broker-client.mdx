@@ -69,7 +69,11 @@ const client = new BrokerClient({
 });
 
 // Retrieve basic broker account information
-const brokerInfo = await client.getBrokerInfo({});
+const brokerInfo = await client.getBrokerInfo({
+  begin: '20240101',
+  end: '20240630',
+  tradeType: '1',
+});
 console.log('Broker info:', JSON.stringify(brokerInfo, null, 2));
 ```
 
@@ -83,17 +87,13 @@ const newSub = await client.createSubAccount({
 });
 console.log('Created sub-account UID:', newSub.data.uid);
 
-// List all sub-accounts (paginated, default page size = 20, max = 100)
+// List all sub-accounts for a UID (paginated, default page size = 20, max = 100)
 const subAccounts = await client.getSubAccounts({
+  uid: 'your_sub_uid',
   pageSize: 50,
   currentPage: 1,
 });
 console.log(`Total sub-accounts: ${subAccounts.data.items.length}`);
-
-// Filter by a specific UID
-const specificSub = await client.getSubAccounts({
-  uid: 'your_sub_uid',
-});
 ```
 
 ### Sub-Account API Keys
@@ -106,9 +106,9 @@ const specificSub = await client.getSubAccounts({
 const newKey = await client.createSubAccountApi({
   uid: 'your_sub_uid',
   passphrase: 'SubKeyPassphrase!',
-  remark: 'Trading bot key',
-  permission: 'Spot,Futures',
-  ipWhitelist: '203.0.113.1,198.51.100.4',
+  label: 'Trading bot key',
+  permissions: ['Spot', 'Futures'],
+  ipWhitelist: ['203.0.113.1', '198.51.100.4'],
 });
 console.log('New API key:', newKey.data.apiKey);
 ```
@@ -123,9 +123,8 @@ const keys = await client.getSubAccountApis({
 const updated = await client.updateSubAccountApi({
   uid: 'your_sub_uid',
   apiKey: 'existing_api_key',
-  passphrase: 'SubKeyPassphrase!',
-  permission: 'Spot,Margin',
-  ipWhitelist: '203.0.113.1',
+  permissions: ['Spot', 'Margin'],
+  ipWhitelist: ['203.0.113.1'],
   label: 'Updated label',
 });
 ```
@@ -135,7 +134,6 @@ const updated = await client.updateSubAccountApi({
 await client.deleteSubAccountApi({
   uid: 'your_sub_uid',
   apiKey: 'key_to_revoke',
-  passphrase: 'SubKeyPassphrase!',
 });
 ```
 </CodeGroup>
@@ -149,10 +147,10 @@ const transferOut = await client.submitTransfer({
   currency: 'USDT',
   amount: '100',
   direction: 'OUT',
-  accountType: 'MAIN',       // broker master account type
-  subAccountType: 'TRADE',   // sub-account destination type
+  accountType: 'MAIN',            // broker master account type
+  specialUid: 'your_sub_uid',     // the sub-account UID
+  specialAccountType: 'TRADE',    // sub-account destination type
   clientOid: 'unique_transfer_id_001',
-  uid: 'your_sub_uid',
 });
 console.log('Transfer order ID:', transferOut.data.orderId);
 
@@ -162,9 +160,9 @@ const transferIn = await client.submitTransfer({
   amount: '50',
   direction: 'IN',
   accountType: 'MAIN',
-  subAccountType: 'TRADE',
+  specialUid: 'your_sub_uid',
+  specialAccountType: 'TRADE',
   clientOid: 'unique_transfer_id_002',
-  uid: 'your_sub_uid',
 });
 
 // Check transfer status by order ID
@@ -175,7 +173,7 @@ console.log('Transfer status:', transferStatus.data.status);
 ```
 
 <Note>
-  Supported `accountType` / `subAccountType` values are: `MAIN` (funding), `TRADE` (spot trading), `CONTRACT` (futures), `MARGIN` (cross margin), and `ISOLATED` (isolated margin).
+  Supported `accountType` / `specialAccountType` values are: `MAIN` (funding) and `TRADE` (spot trading).
 </Note>
 
 ### Deposit Tracking
@@ -185,7 +183,7 @@ console.log('Transfer status:', transferStatus.data.status);
 const deposits = await client.getDeposits({
   currency: 'USDT',
   status: 'SUCCESS',
-  pageSize: 100,
+  limit: 100,
 });
 
 // Look up a single deposit by currency + on-chain transaction hash

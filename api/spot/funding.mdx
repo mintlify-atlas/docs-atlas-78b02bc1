@@ -1,5 +1,5 @@
 ---
-title: "SpotClient Funding: Deposits, Withdrawals & Transfers"
+title: "KuCoin SpotClient Funding: Deposits, Withdrawals & Transfers"
 sidebarTitle: "Funding"
 description: "Create deposit addresses, query deposit history, submit V3 withdrawals, check quotas, and transfer funds between accounts using SpotClient."
 ---
@@ -351,6 +351,39 @@ The `SpotClient` funding methods cover the complete lifecycle of moving funds in
   </ParamField>
 </Accordion>
 
+<Accordion title="getHistoricalWithdrawalsV1(params?)">
+  Returns historical withdrawal records from the legacy V1 endpoint.
+
+  **Endpoint:** `GET api/v1/hist-withdrawals` — 🔒 Auth required
+
+  ```typescript
+  getHistoricalWithdrawalsV1(params?: GetWithdrawalsRequest): Promise<APISuccessResponse<HistoricalWithdrawalsV1>>
+  ```
+
+  <ParamField query="currency" type="string">
+    Filter by currency.
+  </ParamField>
+  <ParamField query="status" type="string">
+    Filter by status: `"PROCESSING"`, `"WALLET_PROCESSING"`, `"SUCCESS"`, or `"FAILURE"`.
+  </ParamField>
+  <ParamField query="startAt" type="number">
+    Start timestamp in milliseconds.
+  </ParamField>
+  <ParamField query="endAt" type="number">
+    End timestamp in milliseconds.
+  </ParamField>
+  <ParamField query="currentPage" type="number">
+    Page number.
+  </ParamField>
+  <ParamField query="pageSize" type="number">
+    Items per page (max: 500).
+  </ParamField>
+
+  <Note>
+    Deprecated — use `getWithdrawals` instead.
+  </Note>
+</Accordion>
+
 <Accordion title="getWithdrawalById(params)">
   Returns the full details of a single withdrawal by its ID.
 
@@ -414,7 +447,7 @@ The `SpotClient` funding methods cover the complete lifecycle of moving funds in
     Transfer type: `"INTERNAL"` (between own accounts), `"PARENT_TO_SUB"`, or `"SUB_TO_PARENT"`.
   </ParamField>
   <ParamField body="currency" type="string">
-    Currency to transfer. Required for most transfers.
+    Currency to transfer. Optional — required for most transfer types.
   </ParamField>
   <ParamField body="fromUserId" type="string">
     Source user ID (required for sub-to-parent transfers).
